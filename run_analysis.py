@@ -426,11 +426,21 @@ def main(refresh: bool = False):
     bins["p_yes_paper_at_strike"] = [float((r.sim.m1 > (r.strike - r.sim.null.mu) * A.mean_horizon(D)).mean())
                                      for r in bins.itertuples()]
     bins["condition"] = [spec_condition(r.lower, r.upper) for r in bins.itertuples()]
+    # the conditional contract since 30 Nov 2026: NOAA's 2027 value greater than A.GT_CONDITION (GT's own question),
+    # at the plain contract's one strike. The bins above stay for the page and the Letter until they move to it.
+    split = A.conditional_split(ctx, D, A.GT_CONDITION, N_PATHS, SEED, D0_cache=cache)
+    strike, k = round(res["contract_primary"]["threshold_growth_equivalent_pp"], 1), A.mean_horizon(D)
+    split["condition"] = [spec_condition(r.lower, r.upper) for r in split.itertuples()]
+    split["p_yes_no_effect_at_strike"] = [float((r.sim.m0 > (strike - r.sim.null.mu) * k).mean())
+                                          for r in split.itertuples()]
+    split["p_yes_paper_at_strike"] = [float((r.sim.m1 > (strike - r.sim.null.mu) * k).mean())
+                                      for r in split.itertuples()]
     mid = float(bins.loc[bins.bin == "central", "strike"].iloc[0])          # ladder: 0.2 apart around the
     bars = np.unique(np.round(np.r_[mid + 0.2 * np.arange(-5, 6), bins.strike,     # central strike, plus headlines
                                     res["contract_primary"]["threshold_growth_equivalent_pp"]], 1))   # and the one listed strike
     ladder = pd.concat([A.strike_ladder(prim, D, bars).assign(condition="none (unconditional)")]
-                       + [A.strike_ladder(r.sim, D, bars).assign(condition=r.bin) for r in bins.itertuples()])
+                       + [A.strike_ladder(r.sim, D, bars).assign(condition=r.bin) for r in bins.itertuples()]
+                       + [A.strike_ladder(r.sim, D, bars).assign(condition=r.side) for r in split.itertuples()])
     np.savez_compressed(OUT / "conditional_M_draws.npz",
                         **{f"{x.bin}_{h}": getattr(x.sim, h).astype(np.float32) for x in bins.itertuples()
                            for h in ("m0", "m1")})
@@ -439,19 +449,31 @@ def main(refresh: bool = False):
     em = ctx.imf_errors
     ctx_c = replace(ctx, imf_errors=A.IB.ErrorModel(em.source + " [centred]", em.paths - em.paths.mean(axis=0),
                                                     em.origins))
-    k = A.mean_horizon(D)
     res["imf_miss_if_centred"] = {
         r.bin: {"strike": float(r.strike), "p_no_no_effect": float((s.sim.m0 <= (r.strike - s.sim.null.mu) * k).mean()),
                 "p_no_paper": float((s.sim.m1 <= (r.strike - s.sim.null.mu) * k).mean())}
         for r, s in zip(bins.itertuples(), A.conditional_bins(ctx_c, D, N_PATHS, SEED, D0_cache={}).itertuples())}
+    sim_c = A.simulate(ctx_c, D, N_PATHS, SEED, D0_cache={})              # the plain contract at its one strike
+    res["imf_miss_if_centred"]["all"] = {
+        "strike": strike, "p_no_no_effect": float((sim_c.m0 <= (strike - sim_c.null.mu) * k).mean()),
+        "p_no_paper": float((sim_c.m1 <= (strike - sim_c.null.mu) * k).mean())}
     bins_tab = bins.drop(columns="sim")
     bins_tab.to_csv(OUT / "conditional_bins.csv", index=False, float_format="%.4f")
     ladder.to_csv(OUT / "strike_ladder.csv", index=False, float_format="%.4f")
     res["conditional_contracts"] = {
         "levels_note": "20th/50th/80th percentiles of the current 2027 forecast; bins split halfway between them",
-        "bins": [{k: (None if isinstance(v, float) and not np.isfinite(v) else v) for k, v in r.items()}
+        "bins": [{k2: (None if isinstance(v, float) and not np.isfinite(v) else v) for k2, v in r.items()}
                  for r in bins_tab.to_dict(orient="records")],
         "ladder": ladder.to_dict(orient="records")}
+    split_tab = split.drop(columns="sim")
+    split_tab["j_at_strike"] = split_tab.p_yes_no_effect_at_strike - split_tab.p_yes_paper_at_strike
+    split_tab.to_csv(OUT / "gt_condition.csv", index=False, float_format="%.4f")
+    res["gt_condition"] = {
+        "note": "the conditional contract since 30 Nov 2026: NOAA's 2027 value greater than the GT threshold (GT's own "
+                "question), at the plain contract's strike; the at-or-below side does not list",
+        "year": D.base_year + 1, "gt_threshold": A.GT_CONDITION, "strike": strike,
+        "sides": [{k2: (None if isinstance(v, float) and not np.isfinite(v) else v) for k2, v in r.items()}
+                  for r in split_tab.to_dict(orient="records")]}
 
     res["paper_checks"] = paper_checks(ctx, D)
 

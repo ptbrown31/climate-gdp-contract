@@ -1,6 +1,6 @@
 # World GDP per Capita Growth (WGDPC): Contract Terms and Conditions
 
-*Draft for comment, 2026-11-10. Proposed by Patrick T. Brown for listing on ForecastEx, in the layout of ForecastEx's published contract terms; ForecastEx sets the final wording, product codes, listings and thresholds. The end year, the thresholds and the chances are indicative and refresh monthly with the analysis until the terms freeze in mid-January 2027.*
+*Draft for comment, 2026-11-30. Proposed by Patrick T. Brown for listing on ForecastEx, in the layout of ForecastEx's published contract terms; ForecastEx sets the final wording, product codes, listings and thresholds. The end year, the thresholds and the chances are indicative and refresh monthly with the analysis until the terms freeze in mid-January 2027.*
 
 ## Proposed terms
 
@@ -18,9 +18,9 @@
 
 **Minimum Tick:** $0.01.
 
-**Listing Cycle:** One expiration, for growth from 2026 to 2031, proposed to list right after NOAA publishes its 2026 annual global temperature (expected mid-January 2027), alongside the conditional contracts (ZGTWGDPC). ForecastEx lists expirations at its discretion.
+**Listing Cycle:** One expiration, for growth from 2026 to 2031, proposed to list right after NOAA publishes its 2026 annual global temperature (expected mid-January 2027), alongside the conditional contract (ZGTWGDPC). ForecastEx lists expirations at its discretion.
 
-**Thresholds:** The proposed threshold is 1.1% a year, the one threshold for this contract and for each range of the conditional contracts (ZGTWGDPC), so every conditional position has a contract here to convert into. It is the cutoff that best separates the two views over all 2027 outcomes, rounded to 0.1 point. The flagship terms set out this contract at that threshold with every blank filled in. ForecastEx lists thresholds at its discretion.
+**Thresholds:** The proposed threshold is 1.1% a year, the one threshold for this contract and for the conditional contract (ZGTWGDPC), so every conditional position has a contract here to convert into. It is the cutoff that best separates the two views over all 2027 outcomes, rounded to 0.1 point. The flagship terms set out this contract at that threshold with every blank filled in. ForecastEx lists thresholds at its discretion.
 
 **Position Accountability:** 250,000 contracts in any one Forecast Market (ForecastEx's standard level).
 
@@ -75,11 +75,11 @@ With no temperature effect, average growth from 2026 to 2031 has a median of 1.6
 | When | What happens |
 |---|---|
 | Now to mid-January 2027 | Comment period. The indicative numbers refresh monthly. |
-| Mid-January 2027 | NOAA publishes its 2026 annual value and the terms freeze. The plain contract (WGDPC) and the conditional contracts (ZGTWGDPC) list. |
-| Mid-January 2028 | NOAA publishes its 2027 value, and ForecastEx's GT 2027 contracts resolve on it. Conditional positions in the matching range convert into WGDPC, and the other two ranges are refunded at cost. |
+| Mid-January 2027 | NOAA publishes its 2026 annual value and the terms freeze. The plain contract (WGDPC) and the conditional contract (ZGTWGDPC) list. |
+| Mid-January 2028 | NOAA publishes its 2027 value, and ForecastEx's GT 2027 contract resolves on it. If 2027 is greater than 1.45 °C, conditional positions convert into WGDPC; if not, they are refunded at cost. |
 | Mid-2032 | The World Bank publishes its first estimate for 2031. |
 | 1 October 2032 | Resolution on the WDI version current that day, then settlement. |
 
 ### Data and code
 
-Every number here comes from the analysis's latest run (outputs/results.json, 2026-11-10), and build_docs.py rewrites these terms from it at each monthly refresh until the freeze. The code, the published run and its data are at https://github.com/ptbrown31/climate-gdp-contract. The contract's page, https://weather.weatherclimatehumansystems.org/climate-gdp.html, re-runs the model in the browser with its main assumptions on controls. CONTRACT_TERMS.md sets out the full design, the reason for each choice and the objections we expect.
+Every number here comes from the analysis's latest run (outputs/results.json, 2026-11-30), and build_docs.py rewrites these terms from it at each monthly refresh until the freeze. The code, the published run and its data are at https://github.com/ptbrown31/climate-gdp-contract. The contract's page, https://weather.weatherclimatehumansystems.org/climate-gdp.html, re-runs the model in the browser with its main assumptions on controls. CONTRACT_TERMS.md sets out the full design, the reason for each choice and the objections we expect.

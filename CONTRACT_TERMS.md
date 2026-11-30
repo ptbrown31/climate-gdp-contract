@@ -1,34 +1,34 @@
 # Draft contract specification for world GDP per capita after the 2023–27 global temperature shocks
 
-*This is a **draft for comment**, refreshed 2026-11-10. The contracts were redesigned on 30 Oct 2026, and on 4 Nov 2026 their conditioning event moved to ForecastEx's Global Temperature contract (see the changes at the end).*
+*This is a **draft for comment**, refreshed 2026-11-30. The contracts were redesigned on 30 Oct 2026, and on 4 Nov 2026 their conditioning event moved to ForecastEx's Global Temperature contract (see the changes at the end).*
 
-- Three **conditional contracts**, one for each range of NOAA's 2027 global temperature, are proposed to list right after NOAA publishes its **2026 annual value (expected mid-January 2027)**.
+- One **conditional contract** is proposed to list right after NOAA publishes its **2026 annual value (expected mid-January 2027)**. Its question counts only if ForecastEx's Global Temperature contract for 2027 at 1.45 °C resolves Yes, that is, if NOAA's 2027 global temperature is greater than 1.45 °C.
 - The **plain contract** asks the same question at the same strike with no temperature condition and lists at the same time. Its terms are in `terms/plain_ladder_terms.md`.
-- When NOAA publishes its **2027** annual value (expected mid-January 2028), positions in the contract whose condition was met convert to an unconditional contract at the same cost basis. Positions in the other two are refunded at cost; fees are not refunded. This follows ForecastEx's conditional contracts.
+- When NOAA publishes its **2027** annual value (expected mid-January 2028), conditional positions convert into the plain contract at the same cost basis if 2027 is greater than 1.45 °C, and are refunded at cost if not; fees are not refunded. This follows ForecastEx's conditional contracts.
 - Every number below is **indicative** and refreshes monthly until the terms freeze at the refresh that follows NOAA's 2026 annual value.
 
 ## The contracts
 
-| Condition on NOAA's 2027 global temperature | Chance today | Question | P(Yes) if temperature shocks have no effect | P(Yes) if the paper is right |
-|---|---|---|---|---|
-| Cool: 1.45 °C or lower | 34% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 24% |
-| Central: 1.46 to 1.53 °C | 33% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 18% |
-| Warm: 1.54 °C or higher | 34% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 13% |
+| Contract | Condition on NOAA's 2027 global temperature | Chance today | Question | P(Yes) if temperature shocks have no effect | P(Yes) if the paper is right |
+|---|---|---|---|---|---|
+| Plain (WGDPC) | None | 100% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 18% |
+| Conditional (ZGTWGDPC) | Greater than 1.45 °C | 66% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 15% |
 
 - **Yes** means growth is above the strike, so the temperature shocks had no large effect.
 - **No** means growth is at or below the strike, as Bilal and Känzig (QJE 2026) predict.
 - A Yes contract pays $1 if the question resolves Yes; a No contract pays $1 if it resolves No. Participants take a financial position on either side, rewarded only for accuracy.
-- Every contract lists the one strike, 1.1% a year (term 9). The probabilities come from 50,000 simulated worlds of each kind (term 8).
+- Both contracts list the one strike, 1.1% a year (term 9). The probabilities come from 50,000 simulated worlds of each kind (term 8).
+- With no temperature effect, 2027's temperature does not matter, so both contracts have the same chance of Yes. If the paper is right, the chance is 15% when 2027 is greater than 1.45 °C and 24% when it is not. The prices of the two contracts and GT together give the market's chance of Yes on each side of 1.45 °C (term 1).
 
 ## Timeline
 
 | When | What happens |
 |---|---|
 | Now to mid-Jan 2027 | Proposal circulates for comment. Indicative numbers refresh monthly, after NOAA's monthly release. |
-| ~Mid-Jan 2027 | NOAA publishes its 2026 annual value. At the final refresh the end year, conditions, strike, IMF forecast and code are frozen and archived. |
-| Right after | **Conditional contracts list.** |
+| ~Mid-Jan 2027 | NOAA publishes its 2026 annual value. At the final refresh the end year, condition, strike, IMF forecast and code are frozen and archived. |
+| Right after | **The plain and conditional contracts list.** |
 | ~Mar 2027 | NOAA publishes the winter (DJF) El Niño strength. Market prices can move on it, and the terms stay fixed. |
-| ~Mid-Jan 2028 | NOAA publishes its 2027 annual value, and ForecastEx's GT 2027 contracts resolve on it (listed for 14 January 2028). **The matching condition converts; the other two are refunded at cost.** |
+| ~Mid-Jan 2028 | NOAA publishes its 2027 annual value, and ForecastEx's GT 2027 contracts resolve on it (listed for 14 January 2028). **If 2027 is greater than 1.45 °C the conditional positions convert into the plain contract; if not, they are refunded at cost.** |
 | Mid-2032 | World Bank publishes the first 2031 figure. |
 | **1 Oct 2032** | **Resolve and settle** on the WDI version of that date, about three months after the first release. |
 
@@ -37,11 +37,11 @@
 Each term is open for comment until the freeze.
 
 ### 1. Conditioning event
-- The conditioning event is the resolution of ForecastEx's Global Temperature contracts (GT) for 2027 at two thresholds, the range bounds of 1.45 and 1.53 °C. ForecastEx's live conditional contracts (ZSENMFES, ZSENMUSR) use its Senate majority contract the same way.
-- GT resolves on NOAA's 2027 global temperature, the January–December mean of global land and ocean surface temperature (NOAAGlobalTemp) in NOAA's annual global climate report. It is in °C relative to the 1901–2000 average, as first published to two decimals (https://data.forecastex.com/regulatory/GTTermsandConditions.pdf).
-- The conditions are cool (1.45 °C or lower), central (1.46 to 1.53 °C) and warm (1.54 °C or higher). Cool occurs if GT 2027 at 1.45 resolves No, central if GT 2027 at 1.45 resolves Yes and GT 2027 at 1.53 resolves No, and warm if GT 2027 at 1.53 resolves Yes. For scale, the 2024 record is 1.25 °C.
-- Each boundary between ranges lies halfway between neighbouring percentiles of the current 2027 forecast. The percentiles are the 20th, 50th and 80th (1.41, 1.49 and 1.58 °C), so each range is about one-third likely today. The forecast is the filter's expectation for 2027 (1.20 °C) plus an ENSO-regression forecast of the 2027 shock (+0.24 ± 0.10 °C), with winter (DJF) RONI assumed ~N(2.6, 0.35). The ranges freeze with the other terms.
-- ForecastEx lists GT 2027 to resolve at 10:00 AM CT on 14 January 2028 and would list both bounds before the conditional contracts list. If NOAA is late, the GT resolution and the conversion wait for it. No other dataset stands in. NASA's GISTEMP takes its land and ocean data from NOAA and was delayed with it in 2019.
+- The conditioning event is the resolution of ForecastEx's Global Temperature contract (GT) for 2027 at 1.45 °C. The condition is met if that contract resolves Yes, meaning NOAA's 2027 value is greater than 1.45 °C (1.46 °C or higher, since NOAA publishes two decimals). ForecastEx's live conditional contracts (ZFFCP, ZSHNORUSGP, ZUNRUSR, ZSENMUSR, ZSENMFES) each condition on one listed contract in the same way, so the condition takes GT's own question.
+- GT resolves on NOAA's 2027 global temperature, the January–December mean of global land and ocean surface temperature (NOAAGlobalTemp) in NOAA's annual global climate report. It is in °C relative to the 1901–2000 average, as first published to two decimals (https://data.forecastex.com/regulatory/GTTermsandConditions.pdf). For scale, the 2024 record is 1.25 °C.
+- 1.45 °C is a listed GT 2027 strike near the middle of the public forecasts of 2027, about 1.44 °C on NOAA's scale (Carbon Brief, November 2026, converted). This analysis's own forecast puts the chance that 2027 clears it at 66%. That forecast is the filter's expectation for 2027 (1.20 °C) plus an ENSO-regression forecast of the 2027 shock (+0.24 ± 0.10 °C), with winter (DJF) RONI assumed ~N(2.6, 0.35). The threshold freezes with the other terms.
+- The other side, 2027 at or below 1.45 °C, does not list. Its chance of Yes can be read from the prices of the plain contract, the conditional contract and GT. The plain contract's chance is the average of the two sides' chances, weighted by GT's chance of each side.
+- ForecastEx lists GT 2027 to resolve at 10:00 AM CT on 14 January 2028, with a strike at 1.45. If NOAA is late, the GT resolution and the conversion wait for it. No other dataset stands in. NASA's GISTEMP takes its land and ocean data from NOAA and was delayed with it in 2019.
 
 ### 2. Settlement event
 - The settlement event is world GDP per capita growth from 2026 to 2031, measured with World Bank WDI `NY.GDP.PCAP.PP.KD` (GDP per capita, PPP, constant 2021 international $) for country `WLD`.
@@ -110,42 +110,41 @@ Each term is open for comment until the freeze.
 - Under the paper's estimate, the simulated years change 2026–2031 growth by −0.05 points (90% range −1.9 to +1.9). Without them the cutoff would be 1.10% a year and J 0.69.
 - The strike is fixed in advance, so actual 2028–2031 temperatures do not change it.
 
-### 8. Strikes
-- Each condition has 50,000 simulated worlds with no temperature effect and 50,000 with the paper's effect (common random numbers, seed 20261017). NOAA's 2027 value is drawn from the forecast within the condition's range.
-- The cutoff within each condition is the growth rate that maximises J (tolerance 0.0025). Every contract lists the one strike, 1.1% a year (term 9), so the table gives each condition's chances and J at that strike.
+### 8. Strike
+- Each side of the condition has 50,000 simulated worlds with no temperature effect and 50,000 with the paper's effect (common random numbers, seed 20261017). NOAA's 2027 value is drawn from the forecast on that side of the threshold.
+- The cutoff on each side is the growth rate that maximises J (tolerance 0.0025). Both contracts list the one strike, 1.1% a year (term 9), so the table gives the chances and J at that strike.
 
-| Condition (NOAA 2027) | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | P(Yes) at 1.1% if no effect | P(Yes) at 1.1% if paper right | J at 1.1% |
+| Condition on NOAA's 2027 value | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | P(Yes) at 1.1% if no effect | P(Yes) at 1.1% if paper right | J at 1.1% |
 |---|---|---|---|---|---|---|
-| Cool: 1.45 °C or lower | 34% | −5.1 | 1.16 | 87% | 24% | 0.62 |
-| Central: 1.46 to 1.53 °C | 33% | −6.0 | 1.10 | 87% | 18% | 0.69 |
-| Warm: 1.54 °C or higher | 34% | −6.9 | 1.04 | 87% | 13% | 0.74 |
-| No condition (all 2027 outcomes) | 100% | −5.9 | 1.09 | 87% | 18% | 0.68 |
+| Greater than 1.45 °C (listed) | 66% | −6.4 | 1.07 | 87% | 15% | 0.72 |
+| 1.45 °C or lower (not listed) | 34% | −5.1 | 1.14 | 87% | 24% | 0.62 |
+| No condition (the plain contract) | 100% | −5.9 | 1.09 | 87% | 18% | 0.68 |
 
-- A warmer 2027 means a bigger predicted shortfall, so the warm condition has the lowest cutoff and the most power.
+- A warmer 2027 means a bigger predicted shortfall, so the condition above 1.45 °C has a lower cutoff and more power than the plain contract.
 
 ### 9. One strike
-- The plain contract and each condition list one strike, 1.1% a year, the cutoff over all 2027 outcomes (1.09% a year) rounded to 0.1 point. One strike keeps all trading on one question, lets the three conditional prices be compared directly and gives every conditional position one plain contract to convert into. The cutoffs within the conditions are 1.16, 1.10 and 1.04% a year, cool to warm.
+- The plain and conditional contracts list one strike, 1.1% a year, the cutoff over all 2027 outcomes (1.09% a year) rounded to 0.1 point. One strike keeps all trading on one question, lets the two prices be compared directly and gives every conditional position one plain contract to convert into. The cutoff within the condition is 1.07% a year, which also rounds to 1.1%.
 - The table gives P(Yes) at other growth rates for reference, with the listed strike in bold. Only the listed strike trades. Each cell gives P(Yes) if temperature shocks have no effect / if the paper is right. With no effect, 2027's temperature does not matter, so the first number is the same in every column.
 
-| Growth rate | Cool: P(Yes) no effect / paper | Central | Warm |
+| Growth rate | No condition: P(Yes) no effect / paper | Greater than 1.45 °C | 1.45 °C or lower (not listed) |
 |---|---|---|---|
-| 0.1% | 100% / 79% | 100% / 70% | 100% / 60% |
-| 0.3% | 99% / 70% | 99% / 59% | 99% / 49% |
-| 0.5% | 98% / 58% | 98% / 48% | 98% / 38% |
-| 0.7% | 96% / 47% | 96% / 37% | 96% / 28% |
-| 0.9% | 92% / 35% | 92% / 26% | 92% / 20% |
-| 1.0% | 90% / 29% | 90% / 22% | 90% / 16% |
-| **1.1%** | **87% / 24%** | **87% / 18%** | **87% / 13%** |
-| 1.2% | 82% / 20% | 82% / 14% | 82% / 10% |
-| 1.3% | 77% / 16% | 77% / 11% | 77% / 8% |
-| 1.5% | 62% / 10% | 62% / 7% | 62% / 5% |
-| 1.7% | 45% / 6% | 45% / 4% | 45% / 3% |
-| 1.9% | 29% / 3% | 29% / 2% | 29% / 1% |
-| 2.1% | 18% / 2% | 18% / 1% | 18% / 1% |
+| 0.1% | 100% / 70% | 100% / 65% | 100% / 79% |
+| 0.3% | 99% / 60% | 99% / 54% | 99% / 70% |
+| 0.5% | 98% / 48% | 98% / 43% | 98% / 58% |
+| 0.7% | 96% / 37% | 96% / 32% | 96% / 46% |
+| 0.9% | 92% / 27% | 92% / 23% | 92% / 35% |
+| 1.0% | 90% / 22% | 90% / 19% | 90% / 29% |
+| **1.1%** | **87% / 18%** | **87% / 15%** | **87% / 24%** |
+| 1.2% | 82% / 15% | 82% / 12% | 82% / 20% |
+| 1.3% | 77% / 12% | 77% / 10% | 77% / 16% |
+| 1.5% | 62% / 7% | 62% / 6% | 62% / 10% |
+| 1.7% | 45% / 4% | 45% / 3% | 45% / 6% |
+| 1.9% | 29% / 2% | 29% / 2% | 29% / 3% |
+| 2.1% | 18% / 1% | 18% / 1% | 18% / 2% |
 
 ### 10. Conversion and refunds
-- When the GT 2027 contracts resolve on NOAA's 2027 annual value, positions in the contracts whose condition was met convert to the unconditional contract with the same question and strike, at the same cost basis.
-- Positions in the other conditions' contracts are refunded at cost; fees are not refunded.
+- When GT 2027 resolves on NOAA's 2027 annual value, conditional positions convert into the plain contract at the same strike and cost basis if 2027 is greater than 1.45 °C.
+- If it is not, conditional positions are refunded at cost; fees are not refunded.
 - The cutoff for the realised 2026 and 2027 values comes from `python -I run_analysis.py --lock <T2026> <T2027>` on the archived data (`outputs/threshold_grid.csv` shows how it moves).
 
 ### 11. Resolution and settlement
@@ -171,7 +170,7 @@ Each entry gives who would raise it, the answer, and whether the design addresse
 - **Linear scaling breaks down for shocks this large.** *(paper's side; caveat)* The 2024 shock (0.35 °C) is 31% larger than the largest in the filter's 1953–2022 sample (0.27 °C, 2016). The paper finds no sign that larger shocks have smaller effects, and positive shocks have effects at least as large as negative ones (App. Fig. B.6). Linear scaling is therefore unlikely to overstate the paper's predicted damage.
 - **El Niño warmth differs from the global temperature variation the paper studied.** *(paper's side; addressed)* The paper reports almost the same estimate after controlling for the same year's oceanic El Niño index (App. Fig. B.9) and says its results hold across sources of temperature variation. El Niño heat shows up first in the oceans, and the paper finds ocean temperature drives most of the effect (Fig. IX). The years after the El Niño are simulated with the cooling that usually follows a strong one. Measured with the paper's filter, they change the predicted gap by −0.05 points.
 - **Adaptation since 2019 has weakened the effect.** *(paper's side; caveat)* The paper reports no sign of adaptation (its estimates are stable across periods) and presents them as the effect absent new adaptation. Curtin and Burgess (2026) dispute this with smaller Penn World Table estimates in later rolling windows, and Kahn (2026) argues the effect fades as people adapt. A Yes could mean the estimate is too high or that adaptation has improved, and the contract cannot tell which.
-- **If the IMF has become less optimistic, the strikes are too low.** *(paper's side; caveat)* The no-effect expectation keeps the IMF's average past miss (decided 30 Oct 2026). If the IMF's forecasts are now unbiased, the central contract would resolve No only 51% of the time when the paper is right, instead of 82%.
+- **If the IMF has become less optimistic, the strike is too low.** *(paper's side; caveat)* The no-effect expectation keeps the IMF's average past miss (decided 30 Oct 2026). If the IMF's forecasts are now unbiased, the plain contract would resolve No only 51% of the time when the paper is right, instead of 82%.
 - **One-step-ahead temperature shocks would change the answer.** *(paper's side; checked)* The paper reports similar responses with one-step shocks (Fig. V, App. Fig. B.13). With one-step shocks and the matching response, the shocks' effect on 2026–2031 growth is 5.9 points, against 6.8 with the paper's two-step shocks (central temperatures, no post-2027 shocks, before the background netting).
 - **An unrelated recession would make the contract resolve No.** *(other side; caveat)* The paper's own main identification worry is a severe El Niño coinciding with an unrelated global recession. The spread of background growth includes recessions (the IMF's record covers 2009 and 2020), which is why the contract resolves No 13% of the time even with no temperature effect. A recession clause is not possible, because under the paper temperature shocks themselves cut investment and productivity.
 - **The no-effect baseline is a judgment call.** *(other side; caveat)* It is the largest one. A frozen 2000–2019 drift would put the cutoff at 1.71% a year instead of 1.09%. The IMF projection is external and frozen at October 2026, and its spread is the IMF's own forecast record.
@@ -183,7 +182,7 @@ Each entry gives who would raise it, the answer, and whether the design addresse
 - **The IMF's October 2026 projection may already include some El Niño effects.** *(both sides; caveat)* If so, the no-effect expectation is slightly too low, which tilts the contract toward Yes. IMF projections rarely quantify global temperature effects, and this has not yet been checked against the WEO text.
 
 ### Open questions for comment
-- A low-power clause or no-decision zone for the cool condition (J 0.62 at 1.1%)?
+- Should the GT threshold sit higher? 1.45 °C is near the middle of the public 2027 forecasts, and a higher one would give a sharper test that is met less often.
 
 ## Changes on 30 Oct 2026
 - Three conditional contracts on NOAA's 2027 value replace a single contract whose cutoff was to be computed from the final 2027 value on 1 March 2028.
@@ -214,5 +213,6 @@ Each entry gives who would raise it, the answer, and whether the design addresse
 - The ranges, strikes and chances are unchanged.
 
 ## Changes on 30 Nov 2026
-- Every contract lists one strike, 1.1% a year, so trading stays on the narrow question. The plain contract had a ladder of 13 strikes from 0.1% to 2.1% a year, and each condition had its own headline strike (1.2, 1.1 and 1.0% a year, cool to warm). With one strike the three conditional prices compare directly, and each converts into the one plain contract.
+- Every contract lists one strike, 1.1% a year, so trading stays on the narrow question. The plain contract had a ladder of 13 strikes from 0.1% to 2.1% a year, and each condition had its own headline strike (1.2, 1.1 and 1.0% a year, cool to warm). With one strike the conditional and plain prices compare directly, and conditional positions convert into the one plain contract.
+- One conditional contract, on NOAA's 2027 value being greater than 1.45 °C, replaces the three ranges. ForecastEx's conditional contracts take a listed contract's own question, and GT asks only whether a year is greater than a threshold. The side at or below the threshold does not list. Its chance can be read from the prices of the plain contract, the conditional contract and GT.
 - Term 9 keeps each view's chance of Yes at other growth rates, for reference.

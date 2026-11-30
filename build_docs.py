@@ -71,7 +71,8 @@ class R:
         self.settle = self.end + 1                                     # 1 October, ~3 months after the first estimate
         self.wdi = json.loads((OUT / "wdi_revisions.json").read_text())["summary"]   # from wdi_revisions.py
         self.c = r["contract_primary"]
-        self.bins = r["conditional_contracts"]["bins"]
+        self.bins = r["conditional_contracts"]["bins"]                 # the three ranges, until 30 Nov 2026
+        self.gtc = r["gt_condition"]                                   # the one conditional contract since then
         self.ladder = pd.DataFrame(r["conditional_contracts"]["ladder"])
         self.scan = pd.DataFrame(r["end_year"]["scan"]).set_index("end_year")
         self.sel = self.scan.loc[self.end]
@@ -106,6 +107,10 @@ class R:
 
     def bin(self, name: str) -> dict:
         return next(b for b in self.bins if b["bin"] == name)
+
+    def side(self, name: str) -> dict:
+        """'above' (the conditional contract: NOAA's 2027 value greater than the GT threshold) or 'at_or_below'."""
+        return next(b for b in self.gtc["sides"] if b["side"] == name)
 
 
 def spread_text(x: R) -> str:
@@ -144,10 +149,6 @@ def objection_lines(x: R) -> list[str]:
     return [f"- **{o['objection']}** *({o['side']}; {o['status']})* {o['answer']}" for o in OB.build(x.r)]
 
 
-def cond_label(b: dict) -> str:
-    return f"{b['bin'].capitalize()}: {b['condition'].replace(' C', ' °C')}"
-
-
 def question(x: R, strike: float) -> str:
     return (f"Will world real GDP per person grow by more than **{strike:.1f}%** a year, on average, "
             f"from {x.base} to {x.end}?")
@@ -161,31 +162,34 @@ def scan_table(x: R, years=None) -> str:
                   "Cutoff (%/yr)"], rows)
 
 
-def bins_table(x: R) -> str:
-    s, rows = flagship_strike(x), []
-    for b in x.bins:
-        p0, p1 = chances_at(x, b["bin"], s)
-        rows.append([cond_label(b), pc(b["prob_now"]), m(b["mean_shift"]), f"{b['growth_bar']:.2f}", pc(p0), pc(p1),
+def cond_table(x: R) -> str:
+    """The conditional contract, the side that does not list and all 2027 outcomes, at the one listed strike."""
+    s, gx, rows = flagship_strike(x), cond_x(x), []
+    for name, lab in (("above", f"Greater than {gx:.2f} °C (listed)"),
+                      ("at_or_below", f"{gx:.2f} °C or lower (not listed)")):
+        b, (p0, p1) = x.side(name), chances_at(x, name, s)
+        rows.append([lab, pc(b["prob_now"]), m(b["mean_shift"]), f"{b['growth_bar']:.2f}", pc(p0), pc(p1),
                      f"{p0 - p1:.2f}"])
     c, (p0, p1) = x.c, chances_at(x, "none", s)
-    rows.append(["No condition (all 2027 outcomes)", "100%", m(c["shortfall_mean"]),
+    rows.append(["No condition (the plain contract)", "100%", m(c["shortfall_mean"]),
                  f"{c['threshold_growth_equivalent_pp']:.2f}", pc(p0), pc(p1), f"{p0 - p1:.2f}"])
-    return table(["Condition (NOAA 2027)", "Chance today", f"Predicted shortfall {x.base}–{x.end} (points)",
+    return table(["Condition on NOAA's 2027 value", "Chance today", f"Predicted shortfall {x.base}–{x.end} (points)",
                   "Cutoff (%/yr)", f"P(Yes) at {s:.1f}% if no effect", f"P(Yes) at {s:.1f}% if paper right",
                   f"J at {s:.1f}%"], rows)
 
 
 def ladder_table(x: R, first: str = "Strike") -> str:
-    L, s0, rows = x.ladder, flagship_strike(x), []
-    strikes = sorted(L[L.condition.isin(["cool", "central", "warm"])].strike_pct_yr.unique())
-    for s in strikes:
+    L, s0, gx, rows = x.ladder, flagship_strike(x), cond_x(x), []
+    cols = (("none", "No condition: P(Yes) no effect / paper"), ("above", f"Greater than {gx:.2f} °C"),
+            ("at_or_below", f"{gx:.2f} °C or lower (not listed)"))
+    for s in sorted(L[L.condition == "above"].strike_pct_yr.unique()):
         mark = "**" if abs(s0 - s) < 1e-9 else ""
         row = [f"{mark}{s:.1f}%{mark}"]
-        for name in ("cool", "central", "warm"):
-            q = L[(L.condition == name) & (L.strike_pct_yr.round(2) == round(s, 2))].iloc[0]
+        for name, _ in cols:
+            q = L[L.condition.str.startswith(name) & (L.strike_pct_yr.round(2) == round(s, 2))].iloc[0]
             row.append(f"{mark}{pc(q.p_yes_no_effect)} / {pc(q.p_yes_paper)}{mark}")
         rows.append(row)
-    return table([first, "Cool: P(Yes) no effect / paper", "Central", "Warm"], rows)
+    return table([first, *[lab for _, lab in cols]], rows)
 
 
 def contrib_rows(x: R) -> list[list]:
@@ -199,10 +203,9 @@ def contrib_rows(x: R) -> list[list]:
 # ---------------------------------------------------------------------------------------------- terms
 
 def terms(x: R) -> str:
-    c, b0, b1, b2 = x.c, x.bin("cool"), x.bin("central"), x.bin("warm")
-    s = flagship_strike(x)
+    c, s, gx, up = x.c, flagship_strike(x), cond_x(x), x.side("above")
+    b0, b1, b2 = x.bin("cool"), x.bin("central"), x.bin("warm")      # quoted by the 30 Oct changelog
     t24 = float(x.shocks.loc[2024, "noaa_T"])
-    lo, hi = gt_bounds(x)
     imf_years = [y for y in range(x.base + 1, 2032) if y in x.imf_g]
     stand = " " + spread_text(x)
     q_h0 = (x.sel["growth_h0_q10"], x.sel["growth_h0_q90"])
@@ -214,13 +217,14 @@ def terms(x: R) -> str:
         "on 4 Nov 2026 their conditioning event moved to ForecastEx's Global Temperature contract (see the changes at "
         "the end).*",
         "",
-        "- Three **conditional contracts**, one for each range of NOAA's 2027 global temperature, are proposed to list "
-        f"right after NOAA publishes its **2026 annual value (expected mid-January 2027)**.",
+        "- One **conditional contract** is proposed to list right after NOAA publishes its **2026 annual value "
+        f"(expected mid-January 2027)**. Its question counts only if ForecastEx's Global Temperature contract for 2027 "
+        f"at {gx:.2f} °C resolves Yes, that is, if NOAA's 2027 global temperature is greater than {gx:.2f} °C.",
         "- The **plain contract** asks the same question at the same strike with no temperature condition and lists at "
         "the same time. Its terms are in `terms/plain_ladder_terms.md`.",
-        "- When NOAA publishes its **2027** annual value (expected mid-January 2028), positions in the contract whose "
-        "condition was met convert to an unconditional contract at the same cost basis. Positions in the other two are "
-        "refunded at cost; fees are not refunded. This follows ForecastEx's conditional contracts.",
+        "- When NOAA publishes its **2027** annual value (expected mid-January 2028), conditional positions convert into "
+        f"the plain contract at the same cost basis if 2027 is greater than {gx:.2f} °C, and are refunded at cost if "
+        "not; fees are not refunded. This follows ForecastEx's conditional contracts.",
         "- Every number below is **indicative** and refreshes monthly until the terms freeze at the refresh that follows "
         "NOAA's 2026 annual value.",
     ]
@@ -231,31 +235,36 @@ def terms(x: R) -> str:
         "",
         "## The contracts",
         "",
-        table(["Condition on NOAA's 2027 global temperature", "Chance today", "Question",
+        table(["Contract", "Condition on NOAA's 2027 global temperature", "Chance today", "Question",
                "P(Yes) if temperature shocks have no effect", "P(Yes) if the paper is right"],
-              [[cond_label(b), pc(b["prob_now"]), question(x, s), *map(pc, chances_at(x, b["bin"], s))]
-               for b in x.bins]),
+              [[f"Plain ({CODE})", "None", "100%", question(x, s), *map(pc, chances_at(x, "none", s))],
+               [f"Conditional ({CODE_T})", f"Greater than {gx:.2f} °C", pc(up["prob_now"]), question(x, s),
+                *map(pc, chances_at(x, "above", s))]]),
         "",
         "- **Yes** means growth is above the strike, so the temperature shocks had no large effect.",
         "- **No** means growth is at or below the strike, as Bilal and Känzig (QJE 2026) predict.",
         "- A Yes contract pays $1 if the question resolves Yes; a No contract pays $1 if it resolves No. Participants "
         "take a financial position on either side, rewarded only for accuracy.",
-        f"- Every contract lists the one strike, {s:.1f}% a year (term 9). The probabilities come from 50,000 "
+        f"- Both contracts list the one strike, {s:.1f}% a year (term 9). The probabilities come from 50,000 "
         "simulated worlds of each kind (term 8).",
+        f"- With no temperature effect, 2027's temperature does not matter, so both contracts have the same chance of "
+        f"Yes. If the paper is right, the chance is {pc(chances_at(x, 'above', s)[1])} when 2027 is greater than "
+        f"{gx:.2f} °C and {pc(chances_at(x, 'at_or_below', s)[1])} when it is not. The prices of the two contracts and "
+        f"GT together give the market's chance of Yes on each side of {gx:.2f} °C (term 1).",
         "",
         "## Timeline",
         "",
         table(["When", "What happens"], [
             ["Now to mid-Jan 2027", "Proposal circulates for comment. Indicative numbers refresh monthly, after NOAA's "
                                     "monthly release."],
-            ["~Mid-Jan 2027", "NOAA publishes its 2026 annual value. At the final refresh the end year, conditions, "
+            ["~Mid-Jan 2027", "NOAA publishes its 2026 annual value. At the final refresh the end year, condition, "
                               "strike, IMF forecast and code are frozen and archived."],
-            ["Right after", "**Conditional contracts list.**"],
+            ["Right after", "**The plain and conditional contracts list.**"],
             ["~Mar 2027", "NOAA publishes the winter (DJF) El Niño strength. Market prices can move on it, and the "
                           "terms stay fixed."],
             ["~Mid-Jan 2028", f"NOAA publishes its 2027 annual value, and ForecastEx's GT 2027 contracts resolve on it "
-                              f"(listed for {gt_when(2027)}). **The matching condition converts; the other two are "
-                              "refunded at cost.**"],
+                              f"(listed for {gt_when(2027)}). **If 2027 is greater than {gx:.2f} °C the conditional "
+                              "positions convert into the plain contract; if not, they are refunded at cost.**"],
             [f"Mid-{x.end + 1}", f"World Bank publishes the first {x.end} figure."],
             [f"**1 Oct {x.settle}**", "**Resolve and settle** on the WDI version of that date, about three months after "
                                       "the first release."],
@@ -266,26 +275,27 @@ def terms(x: R) -> str:
         "Each term is open for comment until the freeze.",
         "",
         "### 1. Conditioning event",
-        "- The conditioning event is the resolution of ForecastEx's Global Temperature contracts (GT) for 2027 at two "
-        f"thresholds, the range bounds of {lo:.2f} and {hi:.2f} °C. ForecastEx's live conditional contracts "
-        "(ZSENMFES, ZSENMUSR) use its Senate majority contract the same way.",
+        f"- The conditioning event is the resolution of ForecastEx's Global Temperature contract (GT) for 2027 at "
+        f"{gx:.2f} °C. The condition is met if that contract resolves Yes, meaning NOAA's 2027 value is greater than "
+        f"{gx:.2f} °C ({up['condition'].replace(' C', ' °C')}, since NOAA publishes two decimals). ForecastEx's live "
+        "conditional contracts (ZFFCP, ZSHNORUSGP, ZUNRUSR, ZSENMUSR, ZSENMFES) each condition on one listed contract "
+        "in the same way, so the condition takes GT's own question.",
         "- GT resolves on NOAA's 2027 global temperature, the January–December mean of global land and ocean surface "
         "temperature (NOAAGlobalTemp) in NOAA's annual global climate report. It is in °C relative to the 1901–2000 "
-        f"average, as first published to two decimals ({GT_TERMS}).",
-        f"- The conditions are cool ({b0['condition'].replace(' C', ' °C')}), central "
-        f"({b1['condition'].replace(' C', ' °C')}) and warm ({b2['condition'].replace(' C', ' °C')}). Cool occurs if GT "
-        f"2027 at {lo:.2f} resolves No, central if GT 2027 at {lo:.2f} resolves Yes and GT 2027 at {hi:.2f} resolves "
-        f"No, and warm if GT 2027 at {hi:.2f} resolves Yes. For scale, the 2024 record is {t24:.2f} °C.",
-        "- Each boundary between ranges lies halfway between neighbouring percentiles of the current 2027 forecast. "
-        f"The percentiles are the 20th, 50th and 80th ({b0['level']:.2f}, {b1['level']:.2f} and {b2['level']:.2f} "
-        f"°C), so each range is about one-third likely today. The forecast is the filter's expectation for 2027 "
+        f"average, as first published to two decimals ({GT_TERMS}). For scale, the 2024 record is {t24:.2f} °C.",
+        f"- {gx:.2f} °C is a listed GT 2027 strike near the middle of the public forecasts of 2027, about 1.44 °C on "
+        "NOAA's scale (Carbon Brief, November 2026, converted). This analysis's own forecast puts the chance that "
+        f"2027 clears it at {pc(up['prob_now'])}. That forecast is the filter's expectation for 2027 "
         f"({x.ev[2027]['filter_expectation']:.2f} °C) plus an ENSO-regression forecast of the 2027 shock "
         f"({sg(x.prov['s2027_regression_forecast'][0])} ± {x.prov['s2027_regression_forecast'][1]:.2f} °C), with winter "
         f"(DJF) RONI assumed ~N({x.prov['roni_djf_2027_assumption'][0]}, {x.prov['roni_djf_2027_assumption'][1]}). "
-        "The ranges freeze with the other terms.",
-        f"- ForecastEx lists GT 2027 to resolve at 10:00 AM CT on {gt_when(2027)} and would list both bounds before "
-        "the conditional contracts list. If NOAA is late, the GT resolution and the conversion wait for it. No other "
-        "dataset stands in. NASA's GISTEMP takes its land and ocean data from NOAA and was delayed with it in 2019.",
+        "The threshold freezes with the other terms.",
+        f"- The other side, 2027 at or below {gx:.2f} °C, does not list. Its chance of Yes can be read from the prices "
+        "of the plain contract, the conditional contract and GT. The plain contract's chance is the average of the two "
+        "sides' chances, weighted by GT's chance of each side.",
+        f"- ForecastEx lists GT 2027 to resolve at 10:00 AM CT on {gt_when(2027)}, with a strike at {gx:.2f}. If NOAA "
+        "is late, the GT resolution and the conversion wait for it. No other dataset stands in. NASA's GISTEMP takes "
+        "its land and ocean data from NOAA and was delayed with it in 2019.",
         "",
         "### 2. Settlement event",
         f"- The settlement event is world GDP per capita growth from {x.base} to {x.end}, measured with World Bank WDI "
@@ -383,25 +393,24 @@ def terms(x: R) -> str:
         f"and J {x.ft['youden_j_without']:.2f}.",
         f"- The strike is fixed in advance, so actual 2028–{x.end} temperatures do not change it.",
         "",
-        "### 8. Strikes",
-        "- Each condition has 50,000 simulated worlds with no temperature effect and 50,000 with the paper's effect "
-        "(common random numbers, seed 20261017). NOAA's 2027 value is drawn from the forecast within the condition's "
-        "range.",
-        "- The cutoff within each condition is the growth rate that maximises J (tolerance 0.0025). Every contract "
-        f"lists the one strike, {s:.1f}% a year (term 9), so the table gives each condition's chances and J at that "
-        "strike.",
+        "### 8. Strike",
+        "- Each side of the condition has 50,000 simulated worlds with no temperature effect and 50,000 with the "
+        "paper's effect (common random numbers, seed 20261017). NOAA's 2027 value is drawn from the forecast on that "
+        "side of the threshold.",
+        "- The cutoff on each side is the growth rate that maximises J (tolerance 0.0025). Both contracts list the one "
+        f"strike, {s:.1f}% a year (term 9), so the table gives the chances and J at that strike.",
         "",
-        bins_table(x),
+        cond_table(x),
         "",
-        "- A warmer 2027 means a bigger predicted shortfall, so the warm condition has the lowest cutoff and the most "
-        "power.",
+        f"- A warmer 2027 means a bigger predicted shortfall, so the condition above {gx:.2f} °C has a lower cutoff and "
+        "more power than the plain contract.",
         "",
         "### 9. One strike",
-        f"- The plain contract and each condition list one strike, {s:.1f}% a year, the cutoff over all 2027 outcomes "
+        f"- The plain and conditional contracts list one strike, {s:.1f}% a year, the cutoff over all 2027 outcomes "
         f"({c['threshold_growth_equivalent_pp']:.2f}% a year) rounded to 0.1 point. One strike keeps all trading on "
-        "one question, lets the three conditional prices be compared directly and gives every conditional position "
-        "one plain contract to convert into. The cutoffs within the conditions are "
-        f"{and_list([format(b['growth_bar'], '.2f') for b in x.bins])}% a year, cool to warm.",
+        "one question, lets the two prices be compared directly and gives every conditional position one plain "
+        f"contract to convert into. The cutoff within the condition is {up['growth_bar']:.2f}% a year"
+        + (f", which also rounds to {s:.1f}%." if round(up["growth_bar"], 1) == s else "."),
         "- The table gives P(Yes) at other growth rates for reference, with the listed strike in bold. Only the listed "
         "strike trades. Each cell gives P(Yes) if temperature shocks have no effect / if the paper is right. With no "
         "effect, 2027's temperature does not matter, so the first number is the same in every column.",
@@ -409,9 +418,9 @@ def terms(x: R) -> str:
         ladder_table(x, "Growth rate"),
         "",
         "### 10. Conversion and refunds",
-        "- When the GT 2027 contracts resolve on NOAA's 2027 annual value, positions in the contracts whose condition "
-        "was met convert to the unconditional contract with the same question and strike, at the same cost basis.",
-        "- Positions in the other conditions' contracts are refunded at cost; fees are not refunded.",
+        "- When GT 2027 resolves on NOAA's 2027 annual value, conditional positions convert into the plain contract at "
+        f"the same strike and cost basis if 2027 is greater than {gx:.2f} °C.",
+        "- If it is not, conditional positions are refunded at cost; fees are not refunded.",
         "- The cutoff for the realised 2026 and 2027 values comes from "
         "`python -I run_analysis.py --lock <T2026> <T2027>` on the archived data (`outputs/threshold_grid.csv` shows "
         "how it moves).",
@@ -448,7 +457,8 @@ def terms(x: R) -> str:
         *objection_lines(x),
         "",
         "### Open questions for comment",
-        f"- A low-power clause or no-decision zone for the cool condition (J {j_at(x, 'cool', s):.2f} at {s:.1f}%)?",
+        f"- Should the GT threshold sit higher? {cond_x(x):.2f} °C is near the middle of the public 2027 forecasts, "
+        "and a higher one would give a sharper test that is met less often.",
         "",
         "## Changes on 30 Oct 2026",
         "- Three conditional contracts on NOAA's 2027 value replace a single contract whose cutoff was to be computed "
@@ -515,8 +525,12 @@ def terms(x: R) -> str:
         "## Changes on 30 Nov 2026",
         f"- Every contract lists one strike, {s:.1f}% a year, so trading stays on the narrow question. The plain "
         "contract had a ladder of 13 strikes from 0.1% to 2.1% a year, and each condition had its own headline strike "
-        "(1.2, 1.1 and 1.0% a year, cool to warm). With one strike the three conditional prices compare directly, and "
-        "each converts into the one plain contract.",
+        "(1.2, 1.1 and 1.0% a year, cool to warm). With one strike the conditional and plain prices compare directly, "
+        "and conditional positions convert into the one plain contract.",
+        f"- One conditional contract, on NOAA's 2027 value being greater than {gx:.2f} °C, replaces the three ranges. "
+        "ForecastEx's conditional contracts take a listed contract's own question, and GT asks only whether a year is "
+        "greater than a threshold. The side at or below the threshold does not list. Its chance can be read from the "
+        "prices of the plain contract, the conditional contract and GT.",
         "- Term 9 keeps each view's chance of Yes at other growth rates, for reference.",
         "",
     ]
@@ -580,13 +594,15 @@ def j_at(x: R, cond: str, s: float) -> float:
     return p0 - p1
 
 
+def cond_x(x: R) -> float:
+    """The conditional contract's GT threshold: it asks its question only if NOAA's 2027 value is greater than this,
+    GT's own question (ForecastEx, 30 Nov 2026)."""
+    return float(x.gtc["gt_threshold"])
+
+
 def gdp_question(x: R, thr: str, rng: str | None = None) -> str:
     q = f"world GDP per capita grow by more than {thr}% a year, on average, from {x.base} to {x.end}?"
     return f"If NOAA's {x.base + 1} global temperature is {rng}, will {q}" if rng else f"Will {q}"
-
-
-def rng_text(b: dict) -> str:
-    return b["condition"].replace(" C", " °C")
 
 
 def restrict(agencies: str) -> str:
@@ -702,10 +718,10 @@ def terms_timeline(x: R) -> str:
     return table(["When", "What happens"], [
         [f"Now to mid-January {y1}", "Comment period. The indicative numbers refresh monthly."],
         [f"Mid-January {y1}", f"NOAA publishes its {x.base} annual value and the terms freeze. The plain contract "
-                              f"({CODE}) and the conditional contracts ({CODE_T}) list."],
-        [f"Mid-January {y2}", f"NOAA publishes its {y1} value, and ForecastEx's GT {y1} contracts resolve on it. "
-                              f"Conditional positions in the matching range convert into {CODE}, and the other two ranges "
-                              "are refunded at cost."],
+                              f"({CODE}) and the conditional contract ({CODE_T}) list."],
+        [f"Mid-January {y2}", f"NOAA publishes its {y1} value, and ForecastEx's GT {y1} contract resolves on it. If "
+                              f"{y1} is greater than {cond_x(x):.2f} °C, conditional positions convert into {CODE}; if "
+                              "not, they are refunded at cost."],
         [f"Mid-{x.end + 1}", f"The World Bank publishes its first estimate for {x.end}."],
         [f"1 October {x.settle}", "Resolution on the WDI version current that day, then settlement."],
     ])
@@ -739,11 +755,11 @@ def plain_terms(x: R) -> str:
         *[(k, g[k]) for k in ("Instructions", "Underlying", "Source Agency", "Minimum Tick")],
         ("Listing Cycle", f"One expiration, for growth from {x.base} to {x.end}, proposed to list right after NOAA "
                           f"publishes its {x.base} annual global temperature (expected mid-January {x.base + 1}), "
-                          f"alongside the conditional contracts ({CODE_T}). ForecastEx lists expirations at its "
+                          f"alongside the conditional contract ({CODE_T}). ForecastEx lists expirations at its "
                           "discretion."),
-        ("Thresholds", f"The proposed threshold is {f:.1f}% a year, the one threshold for this contract and for each "
-                       f"range of the conditional contracts ({CODE_T}), so every conditional position has a contract "
-                       f"here to convert into. It is the cutoff that best separates the two views over all {x.base + 1} "
+        ("Thresholds", f"The proposed threshold is {f:.1f}% a year, the one threshold for this contract and for the "
+                       f"conditional contract ({CODE_T}), so every conditional position has a contract here to convert "
+                       f"into. It is the cutoff that best separates the two views over all {x.base + 1} "
                        "outcomes, rounded to 0.1 point. The flagship terms set out this contract at that threshold "
                        "with every blank filled in. ForecastEx lists thresholds at its discretion."),
         *[(k, g[k]) for k in TAIL],
@@ -773,16 +789,16 @@ def flagship_terms(x: R) -> str:
         ("Product Code", f"{CODE}, threshold {thr}% (proposed; ForecastEx assigns product codes)."),
         *[(k, g[k]) for k in ("Instructions", "Underlying", "Source Agency", "Minimum Tick")],
         ("Listing", f"Proposed to list right after NOAA publishes its {x.base} annual global temperature (expected "
-                    f"mid-January {y1}), as the one {CODE} contract, alongside the conditional contracts ({CODE_T}) at "
+                    f"mid-January {y1}), as the one {CODE} contract, alongside the conditional contract ({CODE_T}) at "
                     "the same threshold."),
         ("Threshold", f"{thr}% a year. It is the growth rate that best separates the two views over all {y1} "
                       f"outcomes, the cutoff that maximises Youden's J ({x.c['threshold_growth_equivalent_pp']:.2f}% a "
                       "year), rounded to 0.1 point."),
         *[(k, g[k]) for k in TAIL],
     ]
-    feed = [f"Whichever range NOAA's {y1} value falls in, that range's {thr}% conditional positions ({CODE_T}) "
-            f"convert into this contract when ForecastEx's GT {y1} contracts resolve, expected in mid-January "
-            f"{x.base + 2}, at the same cost basis. The other ranges' positions are refunded at cost."]
+    feed = [f"If NOAA's {y1} value is greater than {cond_x(x):.2f} °C, the {thr}% conditional positions ({CODE_T}) "
+            f"convert into this contract when ForecastEx's GT {y1} contract resolves, expected in mid-January "
+            f"{x.base + 2}, at the same cost basis. If not, they are refunded at cost."]
     c0, c1 = chances_at(x, "central", f)
     notes = [
         ("What the contract tests", [
@@ -797,7 +813,7 @@ def flagship_terms(x: R) -> str:
             f"them within the central range of NOAA's {y1} value, where the {thr}% threshold gives {pc(c0)} and "
             f"{pc(c1)} (J {c0 - c1:.2f}). {views_note()}"]),
         ("Growth in each world", [growth_note(x)]),
-        ("How the conditional contracts feed it", feed),
+        ("How the conditional contract feeds it", feed),
         ("Timeline", [terms_timeline(x)]),
         ("Data and code", [data_note(x)]),
     ]
@@ -809,49 +825,42 @@ def flagship_terms(x: R) -> str:
 
 
 def conditional_terms(x: R) -> str:
-    g, y1, y2 = gdp_fields(x, "[##]"), x.base + 1, x.base + 2
-    b0, b1, b2 = x.bin("cool"), x.bin("central"), x.bin("warm")
-    s = flagship_strike(x)
+    g, y1 = gdp_fields(x, "[##]"), x.base + 1
+    s, gx, up, dn = flagship_strike(x), cond_x(x), x.side("above"), x.side("at_or_below")
     t24 = float(x.shocks.loc[2024, "noaa_T"])
-    lo, hi = gt_bounds(x)
     fields = [
-        ("Sample Question", gdp_question(x, "[##]", "[range]")),
-        ("Variables", f"[range] is one of three ranges of NOAA's {y1} annual global temperature, in °C above the "
-                      f"1901–2000 average, set by two thresholds of ForecastEx's Global Temperature contract (GT) for "
-                      f"{y1}, {lo:.2f} and {hi:.2f} °C (cool, {rng_text(b0)}; central, {rng_text(b1)}; warm, "
-                      f"{rng_text(b2)}). [##] is the growth threshold, in percent a year."),
+        ("Sample Question", gdp_question(x, "[##]", "greater than [threshold] °C")),
+        ("Variables", f"[threshold] is a threshold of ForecastEx's Global Temperature contract (GT) for {y1}, in °C above "
+                      f"the 1901–2000 average ({gx:.2f} °C in the proposed listing). [##] is the growth threshold, in "
+                      "percent a year."),
         ("Product Code", f"{CODE_T} (proposed; ForecastEx assigns product codes)."),
-        ("Instructions", f"These are conditional contracts and work as ForecastEx's conditional contracts ZSENMFES and "
-                         "ZSENMUSR do. Three sets "
-                         f"list together, one for each range, each at the threshold of the plain contract ({CODE}). "
-                         f"At the Conversion Time, positions in the range that contains NOAA's {y1} value convert into "
-                         f"the {CODE} contract with the same threshold, at the same cost basis; positions in the other "
-                         "two ranges are refunded at cost, and fees are not refunded. Converted positions then resolve "
-                         f"as {CODE} contracts. This contract is not subject to early Resolution."),
-        ("Conditioning Event", f"The final resolution of ForecastEx's GT contracts for {y1} at {lo:.2f} and {hi:.2f} °C. "
-                               f"The cool range occurs if GT {y1} at {lo:.2f} resolves No, the central range if GT {y1} "
-                               f"at {lo:.2f} resolves Yes and GT {y1} at {hi:.2f} resolves No, and the warm range if GT "
-                               f"{y1} at {hi:.2f} resolves Yes. GT resolves on NOAA's {y1} annual global temperature, "
-                               "the January–December mean of global land and ocean surface temperature "
-                               "(NOAAGlobalTemp) in NOAA's annual global climate report, in °C above the 1901–2000 "
-                               f"average as first published to two decimals ({GT_TERMS}). Both GT contracts resolve on "
-                               "the same value, so exactly one range occurs. ForecastEx would list GT "
-                               f"{y1} at both bounds before these contracts list. Its Annual Global Temperature "
-                               "Threshold contract (GTTA) states temperatures against 1850–1900 instead. For scale, "
-                               f"NOAA's 2024 value, the record so far, is {t24:.2f} °C."),
-        ("Conversion Time", f"The Resolution Time of the GT {y1} contracts, {READ_CT} on the day NOAA publishes its {y1} "
+        ("Instructions", "This is a conditional contract and works as ForecastEx's conditional contracts do (ZUNRUSR "
+                         f"and ZSENMUSR among them). It lists at the threshold of the plain contract ({CODE}). At the "
+                         f"Conversion Time, if NOAA's {y1} value is greater than [threshold], positions convert into the "
+                         f"{CODE} contract with the same threshold, at the same cost basis; if not, they are refunded at "
+                         f"cost, and fees are not refunded. Converted positions then resolve as {CODE} contracts. This "
+                         "contract is not subject to early Resolution."),
+        ("Conditioning Event", f"The final resolution of ForecastEx's GT contract for {y1} at [threshold]. The condition "
+                               f"is met if it resolves Yes, that is, if NOAA's {y1} value is greater than [threshold]. GT "
+                               f"resolves on NOAA's {y1} annual global temperature, the January–December mean of global "
+                               "land and ocean surface temperature (NOAAGlobalTemp) in NOAA's annual global climate "
+                               f"report, in °C above the 1901–2000 average as first published to two decimals ({GT_TERMS}). "
+                               "ForecastEx's Annual Global Temperature Threshold contract (GTTA) states temperatures "
+                               f"against 1850–1900 instead. For scale, NOAA's 2024 value, the record so far, is {t24:.2f} °C."),
+        ("Conversion Time", f"The Resolution Time of the GT {y1} contract, {READ_CT} on the day NOAA publishes its {y1} "
                             f"value. ForecastEx lists GT {y1} to resolve on {gt_when(y1)}. If NOAA is late, Conversion "
                             "waits under GT's Delay by Source Agency provision. No other dataset stands in."),
         ("Underlying (after Conversion)", g["Underlying"]),
-        ("Source Agencies", "NOAA National Centers for Environmental Information, through ForecastEx's GT contracts (the "
+        ("Source Agencies", "NOAA National Centers for Environmental Information, through ForecastEx's GT contract (the "
                             "Conditioning Event); World Bank, World Development Indicators (the Underlying)."),
         ("Minimum Tick", g["Minimum Tick"]),
-        ("Listing Cycle", f"One set of three ranges, proposed to list right after NOAA publishes its {x.base} annual "
-                          f"global temperature (expected mid-January {y1}), alongside the plain contract ({CODE}). "
-                          "ForecastEx lists expirations at its discretion."),
-        ("Thresholds", f"The proposed threshold for each range is {s:.1f}% a year, the same as {CODE}, so the three "
-                       f"ranges' prices compare at one threshold and each converts into the one {CODE} contract. "
-                       "ForecastEx lists thresholds at its discretion."),
+        ("Listing Cycle", f"One contract, proposed to list right after NOAA publishes its {x.base} annual global "
+                          f"temperature (expected mid-January {y1}), alongside the plain contract ({CODE}). ForecastEx "
+                          "lists expirations at its discretion."),
+        ("Thresholds", f"The proposed GT threshold is {gx:.2f} °C, a listed GT {y1} strike. The proposed growth threshold "
+                       f"is {s:.1f}% a year, the same as {CODE}, so the two contracts' prices compare at one threshold "
+                       f"and conditional positions convert into the one {CODE} contract. ForecastEx lists thresholds at "
+                       "its discretion."),
         ("Position Accountability", g["Position Accountability"]),
         ("Last Trading Time", f"The Conversion Time. Converted positions go on trading as {CODE} contracts."),
         ("Payout Criteria", "Positions refunded at the Conversion Time receive their cost; fees are not refunded. "
@@ -865,43 +874,46 @@ def conditional_terms(x: R) -> str:
          "Resolution Time to match; and ForecastEx may open its event review under Rule 415, which can delay "
          "Conversion or Resolution. ForecastEx posts a public notice in each case. "
          + gdp_provisions(x, "For converted positions, if")),
-        ("Expiration Time", "For refunded positions, the Conversion Time; for converted positions, the Resolution "
-                            "Time."),
+        ("Expiration Time", "If the condition is not met, the Conversion Time; if it is met, the Resolution Time."),
         ("Settlement Time", g["Settlement Time"]),
         ("Trading Restrictions", restrict("either Source Agency")),
     ]
+    rows = []
+    for lab, cond, prob in ((f"Greater than {gx:.2f} °C (this contract)", "above", up["prob_now"]),
+                            (f"{gx:.2f} °C or lower (not listed)", "at_or_below", dn["prob_now"]),
+                            (f"No condition ({CODE})", "none", 1.0)):
+        p0, p1 = chances_at(x, cond, s)
+        rows.append([lab, pc(prob), f"{s:.1f}%", pc(p0), pc(p1), f"{p0 - p1:.2f}"])
     notes = [
-        ("What the contracts test", [
-            paper_note(x) + f" A warmer {y1} means a bigger predicted shortfall, so if the paper is right the chance "
-            f"of Yes at {s:.1f}% falls as {y1} warms, while with no effect it stays the same in every range. "
-            f"Conditioning on NOAA's {y1} value lets prices show how much of that fall the market expects."]),
-        ("The three ranges", [
-            table(["Range of NOAA's " + str(y1) + " value", "Chance today", "Threshold",
-                   "Chance of Yes if no effect", "Chance of Yes if the paper is right", "J"],
-                  [[cond_label(b), pc(b["prob_now"]), f"{s:.1f}%", pc(p[0]), pc(p[1]), f"{p[0] - p[1]:.2f}"]
-                   for b, p in ((b, chances_at(x, b["bin"], s)) for b in x.bins)]),
+        ("What the contract tests", [
+            paper_note(x) + f" A warmer {y1} means a bigger predicted shortfall. If the paper is right, the chance of "
+            f"Yes at {s:.1f}% is {pc(chances_at(x, 'above', s)[1])} when {y1} is greater than {gx:.2f} °C and "
+            f"{pc(chances_at(x, 'at_or_below', s)[1])} when it is not. With no effect it is "
+            f"{pc(chances_at(x, 'none', s)[0])} either way. Together with the plain contract's price and GT's, this "
+            f"contract's price gives the market's chance of Yes on each side of {gx:.2f} °C."]),
+        ("The condition", [
+            table([f"NOAA's {y1} value", "Chance today", "Threshold", "Chance of Yes if no effect",
+                   "Chance of Yes if the paper is right", "J"], rows),
             "",
-            f"The ranges are split halfway between the 20th, 50th and 80th percentiles of the current {y1} forecast "
-            f"({b0['level']:.2f}, {b1['level']:.2f} and {b2['level']:.2f} °C), so each is about one-third likely "
-            f"today. Every range lists the plain contract's {s:.1f}% threshold. The growth rate that best separates the "
-            f"two views within each range is {and_list([format(b['growth_bar'], '.2f') for b in x.bins])}% a year, "
-            f"cool to warm. {views_note()}",
+            f"{gx:.2f} °C is a listed GT {y1} strike near the middle of the public forecasts of {y1}, about 1.44 °C on "
+            "NOAA's scale (Carbon Brief, November 2026, converted). This analysis's own forecast puts the chance that "
+            f"{y1} clears it at {pc(up['prob_now'])}. The growth rate that best separates the two views within the "
+            f"condition is {up['growth_bar']:.2f}% a year. {views_note()}",
             "",
-            f"For example, if NOAA's {y1} value is {b1['level']:.2f} °C, a central-range position at "
-            f"{s:.1f}% becomes a {CODE} {s:.1f}% position at the same cost, and cool- and "
-            "warm-range positions are refunded at cost."]),
+            f"For example, if NOAA's {y1} value is {up['mean_T2027']:.2f} °C, a position at {s:.1f}% becomes a {CODE} "
+            f"{s:.1f}% position at the same cost. At {gx:.2f} °C or lower it is refunded at cost."]),
         ("Chance of Yes at other growth rates", [
             ladder_table(x, "Growth rate"),
             "",
             "Each cell gives the chance of Yes if temperature shocks have no effect / if the paper is right. Only the "
-            f"threshold in bold lists. With no effect, {y1}'s temperature does not matter, so the first number is the "
-            "same in every column."]),
+            f"threshold in bold lists, for this contract and the plain one. With no effect, {y1}'s temperature does not "
+            "matter, so the first number is the same in every column."]),
         ("Timeline", [terms_timeline(x)]),
         ("Data and code", [data_note(x)]),
     ]
-    return terms_doc(f"World GDP per Capita Growth, Conditional on NOAA's {y1} Global Temperature ({CODE_T}): "
-                     "Contract Terms and Conditions",
-                     [terms_status(x, "The end year, the ranges, the thresholds and the chances")], fields, notes)
+    return terms_doc(f"World GDP per Capita Growth, Conditional on NOAA's {y1} Global Temperature above {gx:.2f} °C "
+                     f"({CODE_T}): Contract Terms and Conditions",
+                     [terms_status(x, "The end year, the thresholds and the chances")], fields, notes)
 
 
 # ---------------------------------------------------------------------------------------------- memo
@@ -945,7 +957,6 @@ def model_text(s: str) -> str:
 
 def memo(x: R) -> str:
     c, ev = x.c, x.ev
-    b0, b1, b2 = x.bin("cool"), x.bin("central"), x.bin("warm")
     s = flagship_strike(x)
     var_rows = []
     for key, lab in VARIANT_LABELS:
@@ -1008,15 +1019,15 @@ def memo(x: R) -> str:
            if sg(x.contrib['2023-2025'], 1) == sg(x.contrib['2026-2027'], 1) else
            f"{sg(x.contrib['2023-2025'], 1)} and {sg(x.contrib['2026-2027'], 1)} points")
         + f", and the simulated years after 2027 change it by {sg(x.contrib['2028+ (simulated)'], 2)}.",
-        "5. **The proposal is three conditional contracts** on NOAA's 2027 temperature, listed right after NOAA's 2026 "
-        f"value. Each asks whether world GDP per person will grow by more than {s:.1f}% a year, on average, from "
-        f"{x.base} to {x.end}, one strike for every contract:",
-        f"   - cool 2027 ({b0['condition'].replace(' C', ' °C')}), J {j_at(x, 'cool', s):.2f};",
-        f"   - central ({b1['condition'].replace(' C', ' °C')}), J {j_at(x, 'central', s):.2f};",
-        f"   - warm ({b2['condition'].replace(' C', ' °C')}), J {j_at(x, 'warm', s):.2f}.",
-        "   - The matching contract converts to an unconditional one when NOAA publishes 2027; the others are refunded.",
-        "   - The plain contract asks the same question at the same strike with no temperature condition and lists at "
-        "the same time (`terms/plain_ladder_terms.md`).",
+        "5. **The proposal is a plain contract and one conditional contract**, listed right after NOAA's 2026 value. "
+        f"Both ask whether world GDP per person will grow by more than {s:.1f}% a year, on average, from {x.base} to "
+        f"{x.end}:",
+        f"   - plain, with no condition (`terms/plain_ladder_terms.md`), J {j_at(x, 'none', s):.2f};",
+        f"   - conditional, counting only if ForecastEx's GT 2027 contract at {cond_x(x):.2f} °C resolves Yes, that is, "
+        f"if NOAA's 2027 value is greater than {cond_x(x):.2f} °C ({pc(x.side('above')['prob_now'])} likely today), J "
+        f"{j_at(x, 'above', s):.2f}.",
+        "   - If 2027 clears the threshold, conditional positions convert into the plain contract when NOAA publishes "
+        "2027; if not, they are refunded.",
         f"6. **The test has moderate power.** Unconditionally the cutoff is {c['threshold_growth_equivalent_pp']:.2f}% a "
         f"year. The contract resolves No (the paper's outcome) {pc(c['sensitivity'])} of the time if the paper is right, "
         f"and Yes {pc(c['p_yes_no_effect'])} of the time if temperature shocks have no effect (J {c['youden_j']:.2f}, "
@@ -1183,9 +1194,9 @@ def memo(x: R) -> str:
         "",
         scan_table(x, [y for y in x.scan.index]),
         "",
-        "## 9. The conditional contracts",
+        "## 9. The conditional contract",
         "",
-        bins_table(x),
+        cond_table(x),
         "",
         "The table gives P(Yes) if no effect / if the paper is right at other growth rates, for reference; only the "
         "strike in bold lists.",
@@ -1215,10 +1226,10 @@ def memo(x: R) -> str:
         f"- **The test relies on extrapolation.** The 2024 shock ({sg(ev[2024]['shock'])} °C) is above the "
         "largest in the authors' sample (+0.30 °C in 2016).",
         "- **Error rates depend on the baseline being right.** "
-        + (f"The spread assumes the IMF's average miss continues. If its forecasts had become unbiased, the central "
-           f"contract would resolve No only {pc(x.miss_c['central']['p_no_paper'])} of the time when the paper is "
-           f"right (instead of {pc(1 - b1['p_yes_paper_at_strike'])}). If its misses grew, No would come more often "
-           "with no effect." if x.miss_c and not x.stand_in else
+        + (f"The spread assumes the IMF's average miss continues. If its forecasts had become unbiased, the plain "
+           f"contract would resolve No only {pc(x.miss_c['all']['p_no_paper'])} of the time when the paper is "
+           f"right (instead of {pc(1 - chances_at(x, 'none', s)[1])}). If its misses grew, No would come more often "
+           "with no effect." if x.miss_c.get("all") and not x.stand_in else
            "If the IMF's errors are wider or more biased than the spread assumes, the error rates are worse."),
         "- **The early look is uninformative.** Against a 2022-anchored frozen drift, realised 2023–25 deviations were "
         + " / ".join(sg(v, 1) for v in hind["realized_dev_pct"]) + "%. The paper's point IRF implied "
@@ -1247,7 +1258,8 @@ def memo(x: R) -> str:
         "**Open questions**",
         *(["- Replace the stand-in spread with the IMF's historical forecast errors "
            "(`data/raw/imf_hist/WEOhistorical.xlsx`)."] if x.stand_in else []),
-        f"- A low-power clause or no-decision zone for the cool condition (J {j_at(x, 'cool', s):.2f} at {s:.1f}%)?",
+        f"- Should the GT threshold sit higher? {cond_x(x):.2f} °C is near the middle of the public 2027 forecasts, "
+        "and a higher one would give a sharper test that is met less often.",
         "",
         "## 14. Reproduction and refresh",
         "",

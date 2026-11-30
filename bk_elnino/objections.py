@@ -31,8 +31,7 @@ def build(r: dict) -> list[dict]:
     err = r["baseline_primary"]["errors"]
     imfw = pcx["imf_windows"]
     big = pcx["largest_in_sample_shock"]
-    bins = {b["bin"]: b for b in r["conditional_contracts"]["bins"]}
-    miss_c = r.get("imf_miss_if_centred", {}).get("central")
+    miss_c = r.get("imf_miss_if_centred", {}).get("all")          # the plain contract at its one strike (30 Nov 2026)
     pts = pcx["point_predictions"]
     gap, cut, J = c["shortfall_mean"], c["threshold_growth_equivalent_pp"], c["youden_j"]
 
@@ -55,7 +54,9 @@ def build(r: dict) -> list[dict]:
     th = pcx["theta6"]
     s24 = ev[2024]["shock"]
     fy = big["fit_years"]
-    cen_no = 1 - bins["central"]["p_yes_paper_at_strike"]
+    strike = r["gt_condition"]["strike"]
+    cen_no = 1 - next(q["p_yes_paper"] for q in r["conditional_contracts"]["ladder"]
+                      if q["condition"].startswith("none") and round(q["strike_pct_yr"], 2) == round(strike, 2))
 
     out = [
         {"side": PAPER, "status": ADDRESSED,
@@ -119,9 +120,9 @@ def build(r: dict) -> list[dict]:
                    "A Yes could mean the estimate is too high or that adaptation has improved, and the contract cannot "
                    "tell which."},
         {"side": PAPER, "status": CAVEAT,
-         "objection": "If the IMF has become less optimistic, the strikes are too low.",
+         "objection": "If the IMF has become less optimistic, the strike is too low.",
          "answer": "The no-effect expectation keeps the IMF's average past miss (decided 30 Oct 2026). "
-                   + (f"If the IMF's forecasts are now unbiased, the central contract would resolve No only "
+                   + (f"If the IMF's forecasts are now unbiased, the plain contract would resolve No only "
                       f"{_pc(miss_c['p_no_paper'])} of the time when the paper is right, instead of {_pc(cen_no)}."
                       if miss_c else "")},
         {"side": PAPER, "status": CHECKED,

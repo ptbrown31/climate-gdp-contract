@@ -859,7 +859,7 @@
       "M_rms": 8.187513978425972
     }
   ],
-  "refreshed_utc": "2026-11-10T21:41:13+00:00",
+  "refreshed_utc": "2026-11-30T21:06:30+00:00",
   "contract_primary": {
     "threshold": -5.871316225805755,
     "threshold_pct_level": -5.702278817719386,
@@ -1048,6 +1048,11 @@
       "strike": 1.0,
       "p_no_no_effect": 0.01326,
       "p_no_paper": 0.55236
+    },
+    "all": {
+      "strike": 1.1,
+      "p_no_no_effect": 0.02076,
+      "p_no_paper": 0.50778
     }
   },
   "conditional_contracts": {
@@ -1472,6 +1477,228 @@
         "p_yes_no_effect": 0.17644,
         "p_yes_paper": 0.00554,
         "condition": "warm"
+      },
+      {
+        "strike_pct_yr": 0.1,
+        "M_cut": -10.814816177559088,
+        "p_yes_no_effect": 0.99816,
+        "p_yes_paper": 0.65002,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 0.3,
+        "M_cut": -9.814816177559088,
+        "p_yes_no_effect": 0.99164,
+        "p_yes_paper": 0.5421,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 0.5,
+        "M_cut": -8.814816177559088,
+        "p_yes_no_effect": 0.9781,
+        "p_yes_paper": 0.43002,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 0.7,
+        "M_cut": -7.814816177559089,
+        "p_yes_no_effect": 0.95546,
+        "p_yes_paper": 0.3226,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 0.9,
+        "M_cut": -6.814816177559089,
+        "p_yes_no_effect": 0.92312,
+        "p_yes_paper": 0.22792,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 1.0,
+        "M_cut": -6.314816177559088,
+        "p_yes_no_effect": 0.89972,
+        "p_yes_paper": 0.1866,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 1.1,
+        "M_cut": -5.814816177559088,
+        "p_yes_no_effect": 0.86826,
+        "p_yes_paper": 0.15204,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 1.2,
+        "M_cut": -5.314816177559089,
+        "p_yes_no_effect": 0.82396,
+        "p_yes_paper": 0.12188,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 1.3,
+        "M_cut": -4.814816177559088,
+        "p_yes_no_effect": 0.76922,
+        "p_yes_paper": 0.0957,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 1.5,
+        "M_cut": -3.8148161775590883,
+        "p_yes_no_effect": 0.62202,
+        "p_yes_paper": 0.05624,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 1.7,
+        "M_cut": -2.8148161775590888,
+        "p_yes_no_effect": 0.44794,
+        "p_yes_paper": 0.03164,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 1.9,
+        "M_cut": -1.8148161775590888,
+        "p_yes_no_effect": 0.29338,
+        "p_yes_paper": 0.01624,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 2.1,
+        "M_cut": -0.8148161775590879,
+        "p_yes_no_effect": 0.17644,
+        "p_yes_paper": 0.00744,
+        "condition": "above"
+      },
+      {
+        "strike_pct_yr": 0.1,
+        "M_cut": -10.814816177559088,
+        "p_yes_no_effect": 0.99816,
+        "p_yes_paper": 0.78806,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 0.3,
+        "M_cut": -9.814816177559088,
+        "p_yes_no_effect": 0.99164,
+        "p_yes_paper": 0.69588,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 0.5,
+        "M_cut": -8.814816177559088,
+        "p_yes_no_effect": 0.9781,
+        "p_yes_paper": 0.5833,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 0.7,
+        "M_cut": -7.814816177559089,
+        "p_yes_no_effect": 0.95546,
+        "p_yes_paper": 0.46448,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 0.9,
+        "M_cut": -6.814816177559089,
+        "p_yes_no_effect": 0.92312,
+        "p_yes_paper": 0.34878,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 1.0,
+        "M_cut": -6.314816177559088,
+        "p_yes_no_effect": 0.89972,
+        "p_yes_paper": 0.2937,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 1.1,
+        "M_cut": -5.814816177559088,
+        "p_yes_no_effect": 0.86826,
+        "p_yes_paper": 0.24374,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 1.2,
+        "M_cut": -5.314816177559089,
+        "p_yes_no_effect": 0.82396,
+        "p_yes_paper": 0.20106,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 1.3,
+        "M_cut": -4.814816177559088,
+        "p_yes_no_effect": 0.76922,
+        "p_yes_paper": 0.16288,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 1.5,
+        "M_cut": -3.8148161775590883,
+        "p_yes_no_effect": 0.62202,
+        "p_yes_paper": 0.09946,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 1.7,
+        "M_cut": -2.8148161775590888,
+        "p_yes_no_effect": 0.44794,
+        "p_yes_paper": 0.05952,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 1.9,
+        "M_cut": -1.8148161775590888,
+        "p_yes_no_effect": 0.29338,
+        "p_yes_paper": 0.03252,
+        "condition": "at_or_below"
+      },
+      {
+        "strike_pct_yr": 2.1,
+        "M_cut": -0.8148161775590879,
+        "p_yes_no_effect": 0.17644,
+        "p_yes_paper": 0.01652,
+        "condition": "at_or_below"
+      }
+    ]
+  },
+  "gt_condition": {
+    "note": "the conditional contract since 30 Nov 2026: NOAA's 2027 value greater than the GT threshold (GT's own question), at the plain contract's strike; the at-or-below side does not list",
+    "year": 2027,
+    "gt_threshold": 1.45,
+    "strike": 1.1,
+    "sides": [
+      {
+        "side": "above",
+        "gt_threshold": 1.45,
+        "lower": 1.455,
+        "upper": null,
+        "prob_now": 0.6580862980507765,
+        "mean_T2027": 1.5487037689035263,
+        "mean_shift": -6.414161509730122,
+        "threshold": -5.96001329064693,
+        "growth_bar": 1.0709605773824318,
+        "youden_j": 0.71718,
+        "condition": "1.46 C or higher",
+        "p_yes_no_effect_at_strike": 0.86826,
+        "p_yes_paper_at_strike": 0.15204,
+        "j_at_strike": 0.7162200000000001
+      },
+      {
+        "side": "at_or_below",
+        "gt_threshold": 1.45,
+        "lower": null,
+        "upper": 1.455,
+        "prob_now": 0.34191370194922355,
+        "mean_T2027": 1.389919255018268,
+        "mean_shift": -5.055063069425381,
+        "threshold": -5.607087113209923,
+        "growth_bar": 1.141545812869833,
+        "youden_j": 0.62584,
+        "condition": "1.45 C or lower",
+        "p_yes_no_effect_at_strike": 0.86826,
+        "p_yes_paper_at_strike": 0.24374,
+        "j_at_strike": 0.62452
       }
     ]
   },

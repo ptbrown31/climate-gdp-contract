@@ -632,6 +632,31 @@ def hindcast_2022(ctx: Context, d: Design) -> dict:
 # ----------------------------------------------------------------------------- conditional contracts
 
 BIN_NAMES = ("cool", "central", "warm")
+GT_CONDITION = 1.45      # the conditional contract's GT 2027 strike since 30 Nov 2026: "greater than 1.45 C"
+
+
+def conditional_split(ctx: Context, d: Design, x: float = GT_CONDITION, n: int = 50_000, seed: int = 20261017,
+                      D0_cache: dict | None = None) -> pd.DataFrame:
+    """The conditional contract since 30 Nov 2026: NOAA's 2027 value greater than ``x``, as ForecastEx's GT
+    contract at ``x`` resolves it. NOAA publishes two decimals, so "greater than 1.45" means 1.46 or more and
+    the edge on the continuous forecast is x + 0.005. The other side (at or below ``x``) does not list; its
+    chances follow from the plain contract and GT's price. Within each side, 2027 is drawn from the forecast
+    truncated to it; 2026 keeps its own uncertainty."""
+    from scipy.stats import norm, truncnorm
+    m, sd = ctx.T27
+    edge = (round(x * 100) + 0.5) / 100
+    rows = []
+    for k, (name, lo, hi) in enumerate((("above", edge, np.inf), ("at_or_below", -np.inf, edge))):
+        a, b = (lo - m) / sd, (hi - m) / sd
+        T27 = truncnorm.rvs(a, b, loc=m, scale=sd, size=n, random_state=np.random.default_rng(seed + 21 + k))
+        sim = simulate(ctx, d, n, seed, T27=T27, D0_cache=D0_cache)
+        oc = sim.oc()
+        rows.append({"side": name, "gt_threshold": x, "lower": lo, "upper": hi,
+                     "prob_now": float(norm.cdf(b) - norm.cdf(a)), "mean_T2027": float(T27.mean()),
+                     "mean_shift": float(sim.m1.mean() - sim.m0.mean()), "threshold": oc.threshold,
+                     "growth_bar": growth_equivalent(sim.null.mu, d, oc.threshold), "youden_j": oc.youden_j,
+                     "sim": sim})
+    return pd.DataFrame(rows)
 
 
 def conditional_bins(ctx: Context, d: Design, n: int = 50_000, seed: int = 20261017,

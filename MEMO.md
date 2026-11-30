@@ -15,12 +15,10 @@ Everything below was produced by `python -I run_analysis.py` and written by `bui
 2. **The headline −14% / −18% numbers are panel estimates (paper Fig. IV).** The world real GDP per capita IRF (Fig. III), which fits a world-GDP contract, peaks at **−12.1% at h=6 (PWT)** per 1 °C shock. The Python local projections reproduce the authors' Stata estimates to ~1e-7.
 3. **The record shock came in 2024.** With NOAA it was +0.35 °C, the largest since at least 1953. 2023 gave +0.22 °C. The 2027 placeholder implies a shock of +0.29 ± 0.10 °C.
 4. **The paper predicts a 5.9-point shortfall.** Its published PWT response implies that world per-capita growth from 2026 to 2031 falls that far short of the no-effect path (90% range −10.2 to −2.1). The shortfall is net of the part of the IMF's past misses that the paper itself puts down to temperature. It means growth of about 0.5% a year instead of 1.6%. The 2023–25 and 2026–27 shocks contribute −2.6 and −3.8 points, and the simulated years after 2027 change it by −0.05.
-5. **The proposal is three conditional contracts** on NOAA's 2027 temperature, listed right after NOAA's 2026 value. Each asks whether world GDP per person will grow by more than 1.1% a year, on average, from 2026 to 2031, one strike for every contract:
-   - cool 2027 (1.45 °C or lower), J 0.62;
-   - central (1.46 to 1.53 °C), J 0.69;
-   - warm (1.54 °C or higher), J 0.74.
-   - The matching contract converts to an unconditional one when NOAA publishes 2027; the others are refunded.
-   - The plain contract asks the same question at the same strike with no temperature condition and lists at the same time (`terms/plain_ladder_terms.md`).
+5. **The proposal is a plain contract and one conditional contract**, listed right after NOAA's 2026 value. Both ask whether world GDP per person will grow by more than 1.1% a year, on average, from 2026 to 2031:
+   - plain, with no condition (`terms/plain_ladder_terms.md`), J 0.68;
+   - conditional, counting only if ForecastEx's GT 2027 contract at 1.45 °C resolves Yes, that is, if NOAA's 2027 value is greater than 1.45 °C (66% likely today), J 0.72.
+   - If 2027 clears the threshold, conditional positions convert into the plain contract when NOAA publishes 2027; if not, they are refunded.
 6. **The test has moderate power.** Unconditionally the cutoff is 1.09% a year. The contract resolves No (the paper's outcome) 81% of the time if the paper is right, and Yes 87% of the time if temperature shocks have no effect (J 0.68, AUC 0.91).
 7. **A rule chooses the end year, 2031.** It is the year with the highest separation (J) among 2028–2037, and the rule uses no GDP data after 2025. Separation rises while the paper's response deepens, and falls as background-growth uncertainty accumulates and the earlier shocks recover. 2030 comes next (J 0.67 against 0.68).
 8. **Background growth is the biggest uncertainty.** The IMF projection puts per-capita growth at 2.26% a year over 2027–2031. Its forecasts at these horizons have run high. Since 1990 growth has come in 3.1 points below them on average over five-year windows, and below them in 27 of 31 windows. Keeping that miss, the no-effect expectation is 1.65% a year. Over five years, background growth has an sd of 2.6 points, against the paper's predicted shortfall of 5.9.
@@ -129,32 +127,31 @@ The rule picks the end year in 2028–2037 with the highest J, to two decimals, 
 | 2036 | 0.32 | −4.3 | 4.6 | 1.21 |
 | 2037 | 0.35 | −5.2 | 4.9 | 1.20 |
 
-## 9. The conditional contracts
+## 9. The conditional contract
 
-| Condition (NOAA 2027) | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | P(Yes) at 1.1% if no effect | P(Yes) at 1.1% if paper right | J at 1.1% |
+| Condition on NOAA's 2027 value | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | P(Yes) at 1.1% if no effect | P(Yes) at 1.1% if paper right | J at 1.1% |
 |---|---|---|---|---|---|---|
-| Cool: 1.45 °C or lower | 34% | −5.1 | 1.16 | 87% | 24% | 0.62 |
-| Central: 1.46 to 1.53 °C | 33% | −6.0 | 1.10 | 87% | 18% | 0.69 |
-| Warm: 1.54 °C or higher | 34% | −6.9 | 1.04 | 87% | 13% | 0.74 |
-| No condition (all 2027 outcomes) | 100% | −5.9 | 1.09 | 87% | 18% | 0.68 |
+| Greater than 1.45 °C (listed) | 66% | −6.4 | 1.07 | 87% | 15% | 0.72 |
+| 1.45 °C or lower (not listed) | 34% | −5.1 | 1.14 | 87% | 24% | 0.62 |
+| No condition (the plain contract) | 100% | −5.9 | 1.09 | 87% | 18% | 0.68 |
 
 The table gives P(Yes) if no effect / if the paper is right at other growth rates, for reference; only the strike in bold lists.
 
-| Growth rate | Cool: P(Yes) no effect / paper | Central | Warm |
+| Growth rate | No condition: P(Yes) no effect / paper | Greater than 1.45 °C | 1.45 °C or lower (not listed) |
 |---|---|---|---|
-| 0.1% | 100% / 79% | 100% / 70% | 100% / 60% |
-| 0.3% | 99% / 70% | 99% / 59% | 99% / 49% |
-| 0.5% | 98% / 58% | 98% / 48% | 98% / 38% |
-| 0.7% | 96% / 47% | 96% / 37% | 96% / 28% |
-| 0.9% | 92% / 35% | 92% / 26% | 92% / 20% |
-| 1.0% | 90% / 29% | 90% / 22% | 90% / 16% |
-| **1.1%** | **87% / 24%** | **87% / 18%** | **87% / 13%** |
-| 1.2% | 82% / 20% | 82% / 14% | 82% / 10% |
-| 1.3% | 77% / 16% | 77% / 11% | 77% / 8% |
-| 1.5% | 62% / 10% | 62% / 7% | 62% / 5% |
-| 1.7% | 45% / 6% | 45% / 4% | 45% / 3% |
-| 1.9% | 29% / 3% | 29% / 2% | 29% / 1% |
-| 2.1% | 18% / 2% | 18% / 1% | 18% / 1% |
+| 0.1% | 100% / 70% | 100% / 65% | 100% / 79% |
+| 0.3% | 99% / 60% | 99% / 54% | 99% / 70% |
+| 0.5% | 98% / 48% | 98% / 43% | 98% / 58% |
+| 0.7% | 96% / 37% | 96% / 32% | 96% / 46% |
+| 0.9% | 92% / 27% | 92% / 23% | 92% / 35% |
+| 1.0% | 90% / 22% | 90% / 19% | 90% / 29% |
+| **1.1%** | **87% / 18%** | **87% / 15%** | **87% / 24%** |
+| 1.2% | 82% / 15% | 82% / 12% | 82% / 20% |
+| 1.3% | 77% / 12% | 77% / 10% | 77% / 16% |
+| 1.5% | 62% / 7% | 62% / 6% | 62% / 10% |
+| 1.7% | 45% / 4% | 45% / 3% | 45% / 6% |
+| 1.9% | 29% / 2% | 29% / 2% | 29% / 3% |
+| 2.1% | 18% / 1% | 18% / 1% | 18% / 2% |
 
 ## 10. Robustness
 
@@ -193,7 +190,7 @@ Each row changes one choice at a time and has its own cutoff.
 - **The test is relative.** Under the paper, median world GDP per capita still rises, to ≈$22.9k in 2031 against ≈$24.4k with no effect (the 2025 level is $21.9k).
 - **The test covers the whole warm sequence.** Both the prediction and the outcome carry the 2023–25 shocks.
 - **The test relies on extrapolation.** The 2024 shock (+0.35 °C) is above the largest in the authors' sample (+0.30 °C in 2016).
-- **Error rates depend on the baseline being right.** The spread assumes the IMF's average miss continues. If its forecasts had become unbiased, the central contract would resolve No only 51% of the time when the paper is right (instead of 82%). If its misses grew, No would come more often with no effect.
+- **Error rates depend on the baseline being right.** The spread assumes the IMF's average miss continues. If its forecasts had become unbiased, the plain contract would resolve No only 51% of the time when the paper is right (instead of 82%). If its misses grew, No would come more often with no effect.
 - **The early look is uninformative.** Against a 2022-anchored frozen drift, realised 2023–25 deviations were 0.0 / +0.1 / +0.2%. The paper's point IRF implied +0.2 / +0.6 / +1.3% (sd under no effect 1.3–2.3).
 
 ## 12. Objections we expect
@@ -208,7 +205,7 @@ These objections come from re-reading the paper and its online appendix against 
 - **Linear scaling breaks down for shocks this large.** *(paper's side; caveat)* The 2024 shock (0.35 °C) is 31% larger than the largest in the filter's 1953–2022 sample (0.27 °C, 2016). The paper finds no sign that larger shocks have smaller effects, and positive shocks have effects at least as large as negative ones (App. Fig. B.6). Linear scaling is therefore unlikely to overstate the paper's predicted damage.
 - **El Niño warmth differs from the global temperature variation the paper studied.** *(paper's side; addressed)* The paper reports almost the same estimate after controlling for the same year's oceanic El Niño index (App. Fig. B.9) and says its results hold across sources of temperature variation. El Niño heat shows up first in the oceans, and the paper finds ocean temperature drives most of the effect (Fig. IX). The years after the El Niño are simulated with the cooling that usually follows a strong one. Measured with the paper's filter, they change the predicted gap by −0.05 points.
 - **Adaptation since 2019 has weakened the effect.** *(paper's side; caveat)* The paper reports no sign of adaptation (its estimates are stable across periods) and presents them as the effect absent new adaptation. Curtin and Burgess (2026) dispute this with smaller Penn World Table estimates in later rolling windows, and Kahn (2026) argues the effect fades as people adapt. A Yes could mean the estimate is too high or that adaptation has improved, and the contract cannot tell which.
-- **If the IMF has become less optimistic, the strikes are too low.** *(paper's side; caveat)* The no-effect expectation keeps the IMF's average past miss (decided 30 Oct 2026). If the IMF's forecasts are now unbiased, the central contract would resolve No only 51% of the time when the paper is right, instead of 82%.
+- **If the IMF has become less optimistic, the strike is too low.** *(paper's side; caveat)* The no-effect expectation keeps the IMF's average past miss (decided 30 Oct 2026). If the IMF's forecasts are now unbiased, the plain contract would resolve No only 51% of the time when the paper is right, instead of 82%.
 - **One-step-ahead temperature shocks would change the answer.** *(paper's side; checked)* The paper reports similar responses with one-step shocks (Fig. V, App. Fig. B.13). With one-step shocks and the matching response, the shocks' effect on 2026–2031 growth is 5.9 points, against 6.8 with the paper's two-step shocks (central temperatures, no post-2027 shocks, before the background netting).
 - **An unrelated recession would make the contract resolve No.** *(other side; caveat)* The paper's own main identification worry is a severe El Niño coinciding with an unrelated global recession. The spread of background growth includes recessions (the IMF's record covers 2009 and 2020), which is why the contract resolves No 13% of the time even with no temperature effect. A recession clause is not possible, because under the paper temperature shocks themselves cut investment and productivity.
 - **The no-effect baseline is a judgment call.** *(other side; caveat)* It is the largest one. A frozen 2000–2019 drift would put the cutoff at 1.71% a year instead of 1.09%. The IMF projection is external and frozen at October 2026, and its spread is the IMF's own forecast record.
@@ -230,7 +227,7 @@ The full terms are in `CONTRACT_TERMS.md`.
 - The first WDI 2031 figure appears mid-2032, and **resolution is 1 Oct 2032**.
 
 **Open questions**
-- A low-power clause or no-decision zone for the cool condition (J 0.62 at 1.1%)?
+- Should the GT threshold sit higher? 1.45 °C is near the middle of the public 2027 forecasts, and a higher one would give a sharper test that is met less often.
 
 ## 14. Reproduction and refresh
 
