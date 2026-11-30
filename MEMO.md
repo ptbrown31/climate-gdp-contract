@@ -15,12 +15,12 @@ Everything below was produced by `python -I run_analysis.py` and written by `bui
 2. **The headline −14% / −18% numbers are panel estimates (paper Fig. IV).** The world real GDP per capita IRF (Fig. III), which fits a world-GDP contract, peaks at **−12.1% at h=6 (PWT)** per 1 °C shock. The Python local projections reproduce the authors' Stata estimates to ~1e-7.
 3. **The record shock came in 2024.** With NOAA it was +0.35 °C, the largest since at least 1953. 2023 gave +0.22 °C. The 2027 placeholder implies a shock of +0.29 ± 0.10 °C.
 4. **The paper predicts a 5.9-point shortfall.** Its published PWT response implies that world per-capita growth from 2026 to 2031 falls that far short of the no-effect path (90% range −10.2 to −2.1). The shortfall is net of the part of the IMF's past misses that the paper itself puts down to temperature. It means growth of about 0.5% a year instead of 1.6%. The 2023–25 and 2026–27 shocks contribute −2.6 and −3.8 points, and the simulated years after 2027 change it by −0.05.
-5. **The proposal is three conditional contracts** on NOAA's 2027 temperature, listed right after NOAA's 2026 value. Each asks whether world GDP per person will grow by more than a strike, on average, from 2026 to 2031:
-   - cool 2027 (1.45 °C or lower), strike 1.2%/yr, J 0.63;
-   - central (1.46 to 1.53 °C), strike 1.1%/yr, J 0.69;
-   - warm (1.54 °C or higher), strike 1.0%/yr, J 0.74.
+5. **The proposal is three conditional contracts** on NOAA's 2027 temperature, listed right after NOAA's 2026 value. Each asks whether world GDP per person will grow by more than 1.1% a year, on average, from 2026 to 2031, one strike for every contract:
+   - cool 2027 (1.45 °C or lower), J 0.62;
+   - central (1.46 to 1.53 °C), J 0.69;
+   - warm (1.54 °C or higher), J 0.74.
    - The matching contract converts to an unconditional one when NOAA publishes 2027; the others are refunded.
-   - The plain ladder asks the same question with no temperature condition and lists at the same time (`terms/plain_ladder_terms.md`).
+   - The plain contract asks the same question at the same strike with no temperature condition and lists at the same time (`terms/plain_ladder_terms.md`).
 6. **The test has moderate power.** Unconditionally the cutoff is 1.09% a year. The contract resolves No (the paper's outcome) 81% of the time if the paper is right, and Yes 87% of the time if temperature shocks have no effect (J 0.68, AUC 0.91).
 7. **A rule chooses the end year, 2031.** It is the year with the highest separation (J) among 2028–2037, and the rule uses no GDP data after 2025. Separation rises while the paper's response deepens, and falls as background-growth uncertainty accumulates and the earlier shocks recover. 2030 comes next (J 0.67 against 0.68).
 8. **Background growth is the biggest uncertainty.** The IMF projection puts per-capita growth at 2.26% a year over 2027–2031. Its forecasts at these horizons have run high. Since 1990 growth has come in 3.1 points below them on average over five-year windows, and below them in 27 of 31 windows. Keeping that miss, the no-effect expectation is 1.65% a year. Over five years, background growth has an sd of 2.6 points, against the paper's predicted shortfall of 5.9.
@@ -131,25 +131,25 @@ The rule picks the end year in 2028–2037 with the highest J, to two decimals, 
 
 ## 9. The conditional contracts
 
-| Condition (NOAA 2027) | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | Strike | P(Yes) if no effect | P(Yes) if paper right | J |
-|---|---|---|---|---|---|---|---|
-| Cool: 1.45 °C or lower | 34% | −5.1 | 1.16 | **1.2** | 82% | 20% | 0.63 |
-| Central: 1.46 to 1.53 °C | 33% | −6.0 | 1.10 | **1.1** | 87% | 18% | 0.69 |
-| Warm: 1.54 °C or higher | 34% | −6.9 | 1.04 | **1.0** | 90% | 16% | 0.74 |
-| No condition (all 2027 outcomes) | 100% | −5.9 | 1.09 | – | 87% | 19% | 0.68 |
+| Condition (NOAA 2027) | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | P(Yes) at 1.1% if no effect | P(Yes) at 1.1% if paper right | J at 1.1% |
+|---|---|---|---|---|---|---|
+| Cool: 1.45 °C or lower | 34% | −5.1 | 1.16 | 87% | 24% | 0.62 |
+| Central: 1.46 to 1.53 °C | 33% | −6.0 | 1.10 | 87% | 18% | 0.69 |
+| Warm: 1.54 °C or higher | 34% | −6.9 | 1.04 | 87% | 13% | 0.74 |
+| No condition (all 2027 outcomes) | 100% | −5.9 | 1.09 | 87% | 18% | 0.68 |
 
-The strike ladder gives P(Yes) if no effect / if the paper is right, with headline strikes in bold.
+The table gives P(Yes) if no effect / if the paper is right at other growth rates, for reference; only the strike in bold lists.
 
-| Strike | Cool: P(Yes) no effect / paper | Central | Warm |
+| Growth rate | Cool: P(Yes) no effect / paper | Central | Warm |
 |---|---|---|---|
 | 0.1% | 100% / 79% | 100% / 70% | 100% / 60% |
 | 0.3% | 99% / 70% | 99% / 59% | 99% / 49% |
 | 0.5% | 98% / 58% | 98% / 48% | 98% / 38% |
 | 0.7% | 96% / 47% | 96% / 37% | 96% / 28% |
 | 0.9% | 92% / 35% | 92% / 26% | 92% / 20% |
-| 1.0% | 90% / 29% | 90% / 22% | **90% / 16%** |
-| 1.1% | 87% / 24% | **87% / 18%** | 87% / 13% |
-| 1.2% | **82% / 20%** | 82% / 14% | 82% / 10% |
+| 1.0% | 90% / 29% | 90% / 22% | 90% / 16% |
+| **1.1%** | **87% / 24%** | **87% / 18%** | **87% / 13%** |
+| 1.2% | 82% / 20% | 82% / 14% | 82% / 10% |
 | 1.3% | 77% / 16% | 77% / 11% | 77% / 8% |
 | 1.5% | 62% / 10% | 62% / 7% | 62% / 5% |
 | 1.7% | 45% / 6% | 45% / 4% | 45% / 3% |
@@ -230,7 +230,7 @@ The full terms are in `CONTRACT_TERMS.md`.
 - The first WDI 2031 figure appears mid-2032, and **resolution is 1 Oct 2032**.
 
 **Open questions**
-- A low-power clause or no-decision zone for the cool condition (J 0.63)?
+- A low-power clause or no-decision zone for the cool condition (J 0.62 at 1.1%)?
 
 ## 14. Reproduction and refresh
 

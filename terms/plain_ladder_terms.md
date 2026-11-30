@@ -20,7 +20,7 @@
 
 **Listing Cycle:** One expiration, for growth from 2026 to 2031, proposed to list right after NOAA publishes its 2026 annual global temperature (expected mid-January 2027), alongside the conditional contracts (ZGTWGDPC). ForecastEx lists expirations at its discretion.
 
-**Thresholds:** The proposed thresholds are 0.1, 0.3, 0.5, 0.7, 0.9, 1.0, 1.1, 1.2, 1.3, 1.5, 1.7, 1.9 and 2.1% a year. The conditional contracts (ZGTWGDPC) list the same thresholds, so every conditional position has a contract here to convert into. The 1.1% contract is the flagship, also set out in its own terms. ForecastEx lists thresholds at its discretion.
+**Thresholds:** The proposed threshold is 1.1% a year, the one threshold for this contract and for each range of the conditional contracts (ZGTWGDPC), so every conditional position has a contract here to convert into. It is the cutoff that best separates the two views over all 2027 outcomes, rounded to 0.1 point. The flagship terms set out this contract at that threshold with every blank filled in. ForecastEx lists thresholds at its discretion.
 
 **Position Accountability:** 250,000 contracts in any one Forecast Market (ForecastEx's standard level).
 
@@ -44,9 +44,9 @@
 
 ### What the contract tests
 
-Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.5% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). Each threshold asks whether growth beats it. Near the headline threshold, Yes means the temperature shocks had no large effect and No is the outcome the paper predicts; the other thresholds let the market show its whole view of growth.
+Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.5% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A Yes outcome, growth above 1.1% a year, means the temperature shocks had no large effect on world output. A No outcome, growth at or below 1.1% a year, is what the paper predicts.
 
-### Chance of Yes at each threshold
+### Chance of Yes by growth rate
 
 | Threshold | Chance of Yes if temperature shocks have no effect | Chance of Yes if the paper is right |
 |---|---|---|
@@ -64,7 +64,7 @@ Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers w
 | 1.9% | 29% | 2% |
 | 2.1% | 18% | 1% |
 
-The flagship's threshold is in bold. Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
+Only the 1.1% threshold lists (in bold). The other rows show where each view puts growth. Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
 
 ### Growth in each world
 

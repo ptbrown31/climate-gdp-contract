@@ -10,7 +10,7 @@
 
 **Product Code:** ZGTWGDPC (proposed; ForecastEx assigns product codes).
 
-**Instructions:** These are conditional contracts and work as ForecastEx's conditional contracts ZSENMFES and ZSENMUSR do. Three sets list together, one for each range, each with the thresholds of the plain contract (WGDPC). At the Conversion Time, positions in the range that contains NOAA's 2027 value convert into the WGDPC contract with the same threshold, at the same cost basis; positions in the other two ranges are refunded at cost, and fees are not refunded. Converted positions then resolve as WGDPC contracts. This contract is not subject to early Resolution.
+**Instructions:** These are conditional contracts and work as ForecastEx's conditional contracts ZSENMFES and ZSENMUSR do. Three sets list together, one for each range, each at the threshold of the plain contract (WGDPC). At the Conversion Time, positions in the range that contains NOAA's 2027 value convert into the WGDPC contract with the same threshold, at the same cost basis; positions in the other two ranges are refunded at cost, and fees are not refunded. Converted positions then resolve as WGDPC contracts. This contract is not subject to early Resolution.
 
 **Conditioning Event:** The final resolution of ForecastEx's GT contracts for 2027 at 1.45 and 1.53 °C. The cool range occurs if GT 2027 at 1.45 resolves No, the central range if GT 2027 at 1.45 resolves Yes and GT 2027 at 1.53 resolves No, and the warm range if GT 2027 at 1.53 resolves Yes. GT resolves on NOAA's 2027 annual global temperature, the January–December mean of global land and ocean surface temperature (NOAAGlobalTemp) in NOAA's annual global climate report, in °C above the 1901–2000 average as first published to two decimals (https://data.forecastex.com/regulatory/GTTermsandConditions.pdf). Both GT contracts resolve on the same value, so exactly one range occurs. ForecastEx would list GT 2027 at both bounds before these contracts list. Its Annual Global Temperature Threshold contract (GTTA) states temperatures against 1850–1900 instead. For scale, NOAA's 2024 value, the record so far, is 1.25 °C.
 
@@ -24,7 +24,7 @@
 
 **Listing Cycle:** One set of three ranges, proposed to list right after NOAA publishes its 2026 annual global temperature (expected mid-January 2027), alongside the plain contract (WGDPC). ForecastEx lists expirations at its discretion.
 
-**Thresholds:** The proposed thresholds for each range are 0.1, 0.3, 0.5, 0.7, 0.9, 1.0, 1.1, 1.2, 1.3, 1.5, 1.7, 1.9 and 2.1% a year, the same as WGDPC. The headline thresholds are 1.2% (cool), 1.1% (central) and 1.0% (warm). ForecastEx lists thresholds at its discretion.
+**Thresholds:** The proposed threshold for each range is 1.1% a year, the same as WGDPC, so the three ranges' prices compare at one threshold and each converts into the one WGDPC contract. ForecastEx lists thresholds at its discretion.
 
 **Position Accountability:** 250,000 contracts in any one Forecast Market (ForecastEx's standard level).
 
@@ -48,39 +48,39 @@
 
 ### What the contracts test
 
-Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.5% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A warmer 2027 means a bigger predicted shortfall, so the threshold that best separates the two views falls as 2027 warms. Conditioning on NOAA's 2027 value lets each range carry its own threshold, set before 2027's temperature is known.
+Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.5% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A warmer 2027 means a bigger predicted shortfall, so if the paper is right the chance of Yes at 1.1% falls as 2027 warms, while with no effect it stays the same in every range. Conditioning on NOAA's 2027 value lets prices show how much of that fall the market expects.
 
 ### The three ranges
 
-| Range of NOAA's 2027 value | Chance today | Headline threshold | Chance of Yes if no effect | Chance of Yes if the paper is right | J |
+| Range of NOAA's 2027 value | Chance today | Threshold | Chance of Yes if no effect | Chance of Yes if the paper is right | J |
 |---|---|---|---|---|---|
-| Cool: 1.45 °C or lower | 34% | 1.2% | 82% | 20% | 0.63 |
+| Cool: 1.45 °C or lower | 34% | 1.1% | 87% | 24% | 0.62 |
 | Central: 1.46 to 1.53 °C | 33% | 1.1% | 87% | 18% | 0.69 |
-| Warm: 1.54 °C or higher | 34% | 1.0% | 90% | 16% | 0.74 |
+| Warm: 1.54 °C or higher | 34% | 1.1% | 87% | 13% | 0.74 |
 
-The ranges are split halfway between the 20th, 50th and 80th percentiles of the current 2027 forecast (1.41, 1.49 and 1.58 °C), so each is about one-third likely today. Within each range, the headline threshold is the growth rate that best separates the two views, rounded to 0.1 point. Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
+The ranges are split halfway between the 20th, 50th and 80th percentiles of the current 2027 forecast (1.41, 1.49 and 1.58 °C), so each is about one-third likely today. Every range lists the plain contract's 1.1% threshold. The growth rate that best separates the two views within each range is 1.16, 1.10 and 1.04% a year, cool to warm. Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
 
 For example, if NOAA's 2027 value is 1.49 °C, a central-range position at 1.1% becomes a WGDPC 1.1% position at the same cost, and cool- and warm-range positions are refunded at cost.
 
-### Chance of Yes at every threshold
+### Chance of Yes at other growth rates
 
-| Threshold | Cool: P(Yes) no effect / paper | Central | Warm |
+| Growth rate | Cool: P(Yes) no effect / paper | Central | Warm |
 |---|---|---|---|
 | 0.1% | 100% / 79% | 100% / 70% | 100% / 60% |
 | 0.3% | 99% / 70% | 99% / 59% | 99% / 49% |
 | 0.5% | 98% / 58% | 98% / 48% | 98% / 38% |
 | 0.7% | 96% / 47% | 96% / 37% | 96% / 28% |
 | 0.9% | 92% / 35% | 92% / 26% | 92% / 20% |
-| 1.0% | 90% / 29% | 90% / 22% | **90% / 16%** |
-| 1.1% | 87% / 24% | **87% / 18%** | 87% / 13% |
-| 1.2% | **82% / 20%** | 82% / 14% | 82% / 10% |
+| 1.0% | 90% / 29% | 90% / 22% | 90% / 16% |
+| **1.1%** | **87% / 24%** | **87% / 18%** | **87% / 13%** |
+| 1.2% | 82% / 20% | 82% / 14% | 82% / 10% |
 | 1.3% | 77% / 16% | 77% / 11% | 77% / 8% |
 | 1.5% | 62% / 10% | 62% / 7% | 62% / 5% |
 | 1.7% | 45% / 6% | 45% / 4% | 45% / 3% |
 | 1.9% | 29% / 3% | 29% / 2% | 29% / 1% |
 | 2.1% | 18% / 2% | 18% / 1% | 18% / 1% |
 
-Each cell gives the chance of Yes if temperature shocks have no effect / if the paper is right; headline thresholds are in bold. With no effect, 2027's temperature does not matter, so the first number is the same in every column.
+Each cell gives the chance of Yes if temperature shocks have no effect / if the paper is right. Only the threshold in bold lists. With no effect, 2027's temperature does not matter, so the first number is the same in every column.
 
 ### Timeline
 

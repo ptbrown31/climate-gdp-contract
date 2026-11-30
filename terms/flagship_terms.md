@@ -2,7 +2,7 @@
 
 *Draft for comment, 2026-11-10. Proposed by Patrick T. Brown for listing on ForecastEx, in the layout of ForecastEx's published contract terms; ForecastEx sets the final wording, product codes, listings and thresholds. The end year, the threshold and the chances are indicative and refresh monthly with the analysis until the terms freeze in mid-January 2027.*
 
-*This is the 1.1% contract of the plain ladder (WGDPC), set out on its own with every blank filled in. Its terms are the ladder's, written from the same text.*
+*This is the plain contract (WGDPC) at its one threshold, 1.1%, with every blank filled in. Its terms are the plain contract's, written from the same text.*
 
 ## Proposed terms
 
@@ -18,7 +18,7 @@
 
 **Minimum Tick:** $0.01.
 
-**Listing:** Proposed to list right after NOAA publishes its 2026 annual global temperature (expected mid-January 2027), as the 1.1% contract of the WGDPC ladder, alongside the conditional contracts (ZGTWGDPC).
+**Listing:** Proposed to list right after NOAA publishes its 2026 annual global temperature (expected mid-January 2027), as the one WGDPC contract, alongside the conditional contracts (ZGTWGDPC) at the same threshold.
 
 **Threshold:** 1.1% a year. It is the growth rate that best separates the two views over all 2027 outcomes, the cutoff that maximises Youden's J (1.09% a year), rounded to 0.1 point.
 

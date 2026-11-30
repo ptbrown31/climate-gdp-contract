@@ -1,7 +1,7 @@
 """The three listing documents in terms/ against the run they are written from.
 
-The flagship must read exactly as the plain ladder does at its threshold, every conditional threshold needs a
-plain contract to convert into, the chances must be the run's, and no document may use gambling language.
+The flagship must read exactly as the plain contract does at its threshold, every contract lists the one strike
+(since 30 Nov 2026), the chances must be the run's, and no document may use gambling language.
 """
 import json
 import re
@@ -36,13 +36,13 @@ def test_flagship_states_the_ladders_terms_at_its_threshold(x, docs):
     assert B.gdp_question(x, thr) in docs["flagship"]
 
 
-def test_every_conditional_threshold_has_a_plain_contract(x):
-    plain = set(B.plain_ladder(x).strike_pct_yr.round(1))
-    for name in ("cool", "central", "warm"):
-        cond = set(x.ladder[x.ladder.condition == name].strike_pct_yr.round(1))
-        assert cond <= plain, name
-        assert round(x.bin(name)["strike"], 1) in cond, name
-    assert B.flagship_strike(x) in plain
+def test_every_contract_lists_the_one_strike(x, docs):
+    s = B.flagship_strike(x)
+    for cond in ("none", "cool", "central", "warm"):
+        B.chances_at(x, cond, s)                     # the run has both views' chances at the strike for every contract
+    assert f"**Thresholds:** The proposed threshold is {s:.1f}% a year" in docs["plain"]
+    assert f"**Thresholds:** The proposed threshold for each range is {s:.1f}% a year" in docs["conditional"]
+    assert f"**Threshold:** {s:.1f}% a year." in docs["flagship"]
 
 
 def test_chances_are_the_runs(x, docs):
@@ -50,9 +50,10 @@ def test_chances_are_the_runs(x, docs):
     row = q[q.strike_pct_yr.round(1) == B.flagship_strike(x)].iloc[0]
     assert f"If temperature shocks have no effect, the chance of Yes is {B.pc(row.p_yes_no_effect)}." in docs["flagship"]
     assert f"If the paper is right, the chance of Yes is {B.pc(row.p_yes_paper)}." in docs["flagship"]
+    s = B.flagship_strike(x)
     for b in x.bins:
-        cells = [B.cond_label(b), B.pc(b["prob_now"]), f"{b['strike']:.1f}%", B.pc(b["p_yes_no_effect_at_strike"]),
-                 B.pc(b["p_yes_paper_at_strike"]), f"{b['youden_j']:.2f}"]
+        p0, p1 = B.chances_at(x, b["bin"], s)
+        cells = [B.cond_label(b), B.pc(b["prob_now"]), f"{s:.1f}%", B.pc(p0), B.pc(p1), f"{p0 - p1:.2f}"]
         assert "| " + " | ".join(cells) + " |" in docs["conditional"], b["bin"]
 
 

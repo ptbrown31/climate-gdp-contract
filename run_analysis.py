@@ -427,7 +427,8 @@ def main(refresh: bool = False):
                                      for r in bins.itertuples()]
     bins["condition"] = [spec_condition(r.lower, r.upper) for r in bins.itertuples()]
     mid = float(bins.loc[bins.bin == "central", "strike"].iloc[0])          # ladder: 0.2 apart around the
-    bars = np.unique(np.round(np.r_[mid + 0.2 * np.arange(-5, 6), bins.strike], 1))   # central strike, plus headlines
+    bars = np.unique(np.round(np.r_[mid + 0.2 * np.arange(-5, 6), bins.strike,     # central strike, plus headlines
+                                    res["contract_primary"]["threshold_growth_equivalent_pp"]], 1))   # and the one listed strike
     ladder = pd.concat([A.strike_ladder(prim, D, bars).assign(condition="none (unconditional)")]
                        + [A.strike_ladder(r.sim, D, bars).assign(condition=r.bin) for r in bins.itertuples()])
     np.savez_compressed(OUT / "conditional_M_draws.npz",

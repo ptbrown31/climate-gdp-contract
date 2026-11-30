@@ -3,7 +3,7 @@
 *This is a **draft for comment**, refreshed 2026-11-10. The contracts were redesigned on 30 Oct 2026, and on 4 Nov 2026 their conditioning event moved to ForecastEx's Global Temperature contract (see the changes at the end).*
 
 - Three **conditional contracts**, one for each range of NOAA's 2027 global temperature, are proposed to list right after NOAA publishes its **2026 annual value (expected mid-January 2027)**.
-- The **plain ladder** asks the same question with no temperature condition and lists at the same time. Its terms are in `terms/plain_ladder_terms.md`.
+- The **plain contract** asks the same question at the same strike with no temperature condition and lists at the same time. Its terms are in `terms/plain_ladder_terms.md`.
 - When NOAA publishes its **2027** annual value (expected mid-January 2028), positions in the contract whose condition was met convert to an unconditional contract at the same cost basis. Positions in the other two are refunded at cost; fees are not refunded. This follows ForecastEx's conditional contracts.
 - Every number below is **indicative** and refreshes monthly until the terms freeze at the refresh that follows NOAA's 2026 annual value.
 
@@ -11,21 +11,21 @@
 
 | Condition on NOAA's 2027 global temperature | Chance today | Question | P(Yes) if temperature shocks have no effect | P(Yes) if the paper is right |
 |---|---|---|---|---|
-| Cool: 1.45 °C or lower | 34% | Will world real GDP per person grow by more than **1.2%** a year, on average, from 2026 to 2031? | 82% | 20% |
+| Cool: 1.45 °C or lower | 34% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 24% |
 | Central: 1.46 to 1.53 °C | 33% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 18% |
-| Warm: 1.54 °C or higher | 34% | Will world real GDP per person grow by more than **1.0%** a year, on average, from 2026 to 2031? | 90% | 16% |
+| Warm: 1.54 °C or higher | 34% | Will world real GDP per person grow by more than **1.1%** a year, on average, from 2026 to 2031? | 87% | 13% |
 
 - **Yes** means growth is above the strike, so the temperature shocks had no large effect.
 - **No** means growth is at or below the strike, as Bilal and Känzig (QJE 2026) predict.
 - A Yes contract pays $1 if the question resolves Yes; a No contract pays $1 if it resolves No. Participants take a financial position on either side, rewarded only for accuracy.
-- Each condition also lists a ladder of strikes (term 9). The probabilities are for the headline strike, from 50,000 simulated worlds of each kind (term 8).
+- Every contract lists the one strike, 1.1% a year (term 9). The probabilities come from 50,000 simulated worlds of each kind (term 8).
 
 ## Timeline
 
 | When | What happens |
 |---|---|
 | Now to mid-Jan 2027 | Proposal circulates for comment. Indicative numbers refresh monthly, after NOAA's monthly release. |
-| ~Mid-Jan 2027 | NOAA publishes its 2026 annual value. At the final refresh the end year, conditions, strikes, IMF forecast and code are frozen and archived. |
+| ~Mid-Jan 2027 | NOAA publishes its 2026 annual value. At the final refresh the end year, conditions, strike, IMF forecast and code are frozen and archived. |
 | Right after | **Conditional contracts list.** |
 | ~Mar 2027 | NOAA publishes the winter (DJF) El Niño strength. Market prices can move on it, and the terms stay fixed. |
 | ~Mid-Jan 2028 | NOAA publishes its 2027 annual value, and ForecastEx's GT 2027 contracts resolve on it (listed for 14 January 2028). **The matching condition converts; the other two are refunded at cost.** |
@@ -108,34 +108,35 @@ Each term is open for comment until the freeze.
 - The mean simulated shocks are +0.08 °C in 2028, −0.09 °C in 2029 and +0.08 °C in 2030.
 - They are measured with the same frozen filter (term 4). That filter was fitted before the 2023–24 jump, so it still counts a lasting warmer level as positive shocks, as the paper's method would. This partly or fully offsets the cooling that usually follows a strong El Niño.
 - Under the paper's estimate, the simulated years change 2026–2031 growth by −0.05 points (90% range −1.9 to +1.9). Without them the cutoff would be 1.10% a year and J 0.69.
-- The strikes are fixed in advance, so actual 2028–2031 temperatures do not change them.
+- The strike is fixed in advance, so actual 2028–2031 temperatures do not change it.
 
 ### 8. Strikes
 - Each condition has 50,000 simulated worlds with no temperature effect and 50,000 with the paper's effect (common random numbers, seed 20261017). NOAA's 2027 value is drawn from the forecast within the condition's range.
-- The cutoff within each condition is the growth rate that maximises J (tolerance 0.0025). The **headline strike** is the cutoff rounded to 0.1 point.
+- The cutoff within each condition is the growth rate that maximises J (tolerance 0.0025). Every contract lists the one strike, 1.1% a year (term 9), so the table gives each condition's chances and J at that strike.
 
-| Condition (NOAA 2027) | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | Strike | P(Yes) if no effect | P(Yes) if paper right | J |
-|---|---|---|---|---|---|---|---|
-| Cool: 1.45 °C or lower | 34% | −5.1 | 1.16 | **1.2** | 82% | 20% | 0.63 |
-| Central: 1.46 to 1.53 °C | 33% | −6.0 | 1.10 | **1.1** | 87% | 18% | 0.69 |
-| Warm: 1.54 °C or higher | 34% | −6.9 | 1.04 | **1.0** | 90% | 16% | 0.74 |
-| No condition (all 2027 outcomes) | 100% | −5.9 | 1.09 | – | 87% | 19% | 0.68 |
+| Condition (NOAA 2027) | Chance today | Predicted shortfall 2026–2031 (points) | Cutoff (%/yr) | P(Yes) at 1.1% if no effect | P(Yes) at 1.1% if paper right | J at 1.1% |
+|---|---|---|---|---|---|---|
+| Cool: 1.45 °C or lower | 34% | −5.1 | 1.16 | 87% | 24% | 0.62 |
+| Central: 1.46 to 1.53 °C | 33% | −6.0 | 1.10 | 87% | 18% | 0.69 |
+| Warm: 1.54 °C or higher | 34% | −6.9 | 1.04 | 87% | 13% | 0.74 |
+| No condition (all 2027 outcomes) | 100% | −5.9 | 1.09 | 87% | 18% | 0.68 |
 
 - A warmer 2027 means a bigger predicted shortfall, so the warm condition has the lowest cutoff and the most power.
 
-### 9. Strike ladder
-- Each condition lists strikes from 0.1% to 2.1% a year, 0.2 points apart around the central strike, plus every headline strike (in bold). Each cell gives P(Yes) if temperature shocks have no effect / if the paper is right. With no effect, 2027's temperature does not matter, so the first number is the same in every column.
+### 9. One strike
+- The plain contract and each condition list one strike, 1.1% a year, the cutoff over all 2027 outcomes (1.09% a year) rounded to 0.1 point. One strike keeps all trading on one question, lets the three conditional prices be compared directly and gives every conditional position one plain contract to convert into. The cutoffs within the conditions are 1.16, 1.10 and 1.04% a year, cool to warm.
+- The table gives P(Yes) at other growth rates for reference, with the listed strike in bold. Only the listed strike trades. Each cell gives P(Yes) if temperature shocks have no effect / if the paper is right. With no effect, 2027's temperature does not matter, so the first number is the same in every column.
 
-| Strike | Cool: P(Yes) no effect / paper | Central | Warm |
+| Growth rate | Cool: P(Yes) no effect / paper | Central | Warm |
 |---|---|---|---|
 | 0.1% | 100% / 79% | 100% / 70% | 100% / 60% |
 | 0.3% | 99% / 70% | 99% / 59% | 99% / 49% |
 | 0.5% | 98% / 58% | 98% / 48% | 98% / 38% |
 | 0.7% | 96% / 47% | 96% / 37% | 96% / 28% |
 | 0.9% | 92% / 35% | 92% / 26% | 92% / 20% |
-| 1.0% | 90% / 29% | 90% / 22% | **90% / 16%** |
-| 1.1% | 87% / 24% | **87% / 18%** | 87% / 13% |
-| 1.2% | **82% / 20%** | 82% / 14% | 82% / 10% |
+| 1.0% | 90% / 29% | 90% / 22% | 90% / 16% |
+| **1.1%** | **87% / 24%** | **87% / 18%** | **87% / 13%** |
+| 1.2% | 82% / 20% | 82% / 14% | 82% / 10% |
 | 1.3% | 77% / 16% | 77% / 11% | 77% / 8% |
 | 1.5% | 62% / 10% | 62% / 7% | 62% / 5% |
 | 1.7% | 45% / 6% | 45% / 4% | 45% / 3% |
@@ -145,7 +146,7 @@ Each term is open for comment until the freeze.
 ### 10. Conversion and refunds
 - When the GT 2027 contracts resolve on NOAA's 2027 annual value, positions in the contracts whose condition was met convert to the unconditional contract with the same question and strike, at the same cost basis.
 - Positions in the other conditions' contracts are refunded at cost; fees are not refunded.
-- More strikes may be listed after conversion. The cutoff for the realised 2026 and 2027 values comes from `python -I run_analysis.py --lock <T2026> <T2027>` on the archived data (`outputs/threshold_grid.csv` shows how it moves).
+- The cutoff for the realised 2026 and 2027 values comes from `python -I run_analysis.py --lock <T2026> <T2027>` on the archived data (`outputs/threshold_grid.csv` shows how it moves).
 
 ### 11. Resolution and settlement
 - **1 Oct 2032.** Retrieve the WDI series once, archive the response and its `lastupdated` field, and compute growth with the archived code.
@@ -182,7 +183,7 @@ Each entry gives who would raise it, the answer, and whether the design addresse
 - **The IMF's October 2026 projection may already include some El Niño effects.** *(both sides; caveat)* If so, the no-effect expectation is slightly too low, which tilts the contract toward Yes. IMF projections rarely quantify global temperature effects, and this has not yet been checked against the WEO text.
 
 ### Open questions for comment
-- A low-power clause or no-decision zone for the cool condition (J 0.63)?
+- A low-power clause or no-decision zone for the cool condition (J 0.62 at 1.1%)?
 
 ## Changes on 30 Oct 2026
 - Three conditional contracts on NOAA's 2027 value replace a single contract whose cutoff was to be computed from the final 2027 value on 1 March 2028.
@@ -211,3 +212,7 @@ Each entry gives who would raise it, the answer, and whether the design addresse
 - In the World Bank's archive of past WDI versions, five-year growth for end years 2010–2024 read on 1 October of the following year differs from the reading a year later by 0.08 points a year on average. The earlier reading is 0.12 points a year from the current version (root mean square) and the later one 0.11 (`wdi_revisions.py`, `outputs/wdi_revisions.csv`).
 - The version current on 1 October of the following year has had the end year every year since 2011. It lacked the end year for 2003, 2008 and 2009, when the World Bank published later. A version that lacks either year now moves the reading to the first business day of each following month until a version has both. A discontinued series still goes to ForecastEx's event review (Rule 415).
 - The ranges, strikes and chances are unchanged.
+
+## Changes on 30 Nov 2026
+- Every contract lists one strike, 1.1% a year, so trading stays on the narrow question. The plain contract had a ladder of 13 strikes from 0.1% to 2.1% a year, and each condition had its own headline strike (1.2, 1.1 and 1.0% a year, cool to warm). With one strike the three conditional prices compare directly, and each converts into the one plain contract.
+- Term 9 keeps each view's chance of Yes at other growth rates, for reference.
