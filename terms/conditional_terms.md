@@ -12,7 +12,7 @@
 
 **Instructions:** This is a conditional contract and works as ForecastEx's conditional contracts do (ZUNRUSR and ZSENMUSR among them). It lists at the threshold of the plain contract (WGDPC). At the Conversion Time, if NOAA's 2027 value is greater than [threshold], positions convert into the WGDPC contract with the same threshold, at the same cost basis; if not, they are refunded at cost, and fees are not refunded. Converted positions then resolve as WGDPC contracts. This contract is not subject to early Resolution.
 
-**Conditioning Event:** The final resolution of ForecastEx's GT contract for 2027 at [threshold]. The condition is met if it resolves Yes, that is, if NOAA's 2027 value is greater than [threshold]. GT resolves on NOAA's 2027 annual global temperature, the January–December mean of global land and ocean surface temperature (NOAAGlobalTemp) in NOAA's annual global climate report, in °C above the 1901–2000 average as first published to two decimals (https://data.forecastex.com/regulatory/GTTermsandConditions.pdf). ForecastEx's Annual Global Temperature Threshold contract (GTTA) states temperatures against 1850–1900 instead. For scale, NOAA's 2024 value, the record so far, is 1.25 °C.
+**Conditioning Event:** The final resolution of ForecastEx's GT contract for 2027 at [threshold]. The condition is met if it resolves Yes, that is, if NOAA's 2027 value is greater than [threshold]. GT resolves on NOAA's 2027 annual global temperature, the January–December mean of global land and ocean surface temperature (NOAAGlobalTemp) in NOAA's annual global climate report, in °C above the 1901–2000 average as first published to two decimals (https://data.forecastex.com/regulatory/GTTermsandConditions.pdf). ForecastEx's Annual Global Temperature Threshold contract (GTTA) states temperatures against 1850–1900 instead. For scale, NOAA's 2024 value, the record so far, is 1.26 °C.
 
 **Conversion Time:** The Resolution Time of the GT 2027 contract, 10:00 AM CT on the day NOAA publishes its 2027 value. ForecastEx lists GT 2027 to resolve on 14 January 2028. If NOAA is late, Conversion waits under GT's Delay by Source Agency provision. No other dataset stands in.
 
@@ -48,17 +48,17 @@
 
 ### What the contract tests
 
-Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.5% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A warmer 2027 means a bigger predicted shortfall. If the paper is right, the chance of Yes at 1.1% is 15% when 2027 is greater than 1.45 °C and 24% when it is not. With no effect it is 87% either way. Together with the plain contract's price and GT's, this contract's price gives the market's chance of Yes on each side of 1.45 °C.
+Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.4% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A warmer 2027 means a bigger predicted shortfall. If the paper is right, the chance of Yes at 1.1% is 14% when 2027 is greater than 1.45 °C and 23% when it is not. With no effect it is 87% either way. Together with the plain contract's price and GT's, this contract's price gives the market's chance of Yes on each side of 1.45 °C.
 
 ### The condition
 
 | NOAA's 2027 value | Chance today | Threshold | Chance of Yes if no effect | Chance of Yes if the paper is right | J |
 |---|---|---|---|---|---|
-| Greater than 1.45 °C (this contract) | 66% | 1.1% | 87% | 15% | 0.72 |
-| 1.45 °C or lower (not listed) | 34% | 1.1% | 87% | 24% | 0.62 |
-| No condition (WGDPC) | 100% | 1.1% | 87% | 18% | 0.68 |
+| Greater than 1.45 °C (this contract) | 68% | 1.1% | 87% | 14% | 0.73 |
+| 1.45 °C or lower (not listed) | 32% | 1.1% | 87% | 23% | 0.64 |
+| No condition (WGDPC) | 100% | 1.1% | 87% | 17% | 0.70 |
 
-1.45 °C is a listed GT 2027 strike near the middle of the public forecasts of 2027, about 1.44 °C on NOAA's scale (Carbon Brief, November 2026, converted). This analysis's own forecast puts the chance that 2027 clears it at 66%. The growth rate that best separates the two views within the condition is 1.07% a year. Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
+1.45 °C is a listed GT 2027 strike near the middle of the public forecasts of 2027, about 1.44 °C on NOAA's scale (Carbon Brief, November 2026, converted). This analysis's own forecast puts the chance that 2027 clears it at 68%. The growth rate that best separates the two views within the condition is 1.06% a year. Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
 
 For example, if NOAA's 2027 value is 1.55 °C, a position at 1.1% becomes a WGDPC 1.1% position at the same cost. At 1.45 °C or lower it is refunded at cost.
 
@@ -66,18 +66,17 @@ For example, if NOAA's 2027 value is 1.55 °C, a position at 1.1% becomes a WGDP
 
 | Growth rate | No condition: P(Yes) no effect / paper | Greater than 1.45 °C | 1.45 °C or lower (not listed) |
 |---|---|---|---|
-| 0.1% | 100% / 70% | 100% / 65% | 100% / 79% |
-| 0.3% | 99% / 60% | 99% / 54% | 99% / 70% |
-| 0.5% | 98% / 48% | 98% / 43% | 98% / 58% |
-| 0.7% | 96% / 37% | 96% / 32% | 96% / 46% |
-| 0.9% | 92% / 27% | 92% / 23% | 92% / 35% |
-| 1.0% | 90% / 22% | 90% / 19% | 90% / 29% |
-| **1.1%** | **87% / 18%** | **87% / 15%** | **87% / 24%** |
-| 1.2% | 82% / 15% | 82% / 12% | 82% / 20% |
-| 1.3% | 77% / 12% | 77% / 10% | 77% / 16% |
-| 1.5% | 62% / 7% | 62% / 6% | 62% / 10% |
-| 1.7% | 45% / 4% | 45% / 3% | 45% / 6% |
-| 1.9% | 29% / 2% | 29% / 2% | 29% / 3% |
+| 0.1% | 100% / 68% | 100% / 63% | 100% / 77% |
+| 0.3% | 99% / 57% | 99% / 52% | 99% / 68% |
+| 0.5% | 98% / 46% | 98% / 41% | 98% / 56% |
+| 0.7% | 96% / 35% | 96% / 30% | 96% / 44% |
+| 0.9% | 92% / 25% | 92% / 21% | 92% / 33% |
+| 1.0% | 90% / 21% | 90% / 17% | 90% / 28% |
+| **1.1%** | **87% / 17%** | **87% / 14%** | **87% / 23%** |
+| 1.3% | 77% / 11% | 77% / 9% | 77% / 15% |
+| 1.5% | 62% / 7% | 62% / 5% | 62% / 9% |
+| 1.7% | 45% / 4% | 45% / 3% | 45% / 5% |
+| 1.9% | 29% / 2% | 29% / 1% | 29% / 3% |
 | 2.1% | 18% / 1% | 18% / 1% | 18% / 2% |
 
 Each cell gives the chance of Yes if temperature shocks have no effect / if the paper is right. Only the threshold in bold lists, for this contract and the plain one. With no effect, 2027's temperature does not matter, so the first number is the same in every column.

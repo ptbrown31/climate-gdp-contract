@@ -64,8 +64,13 @@ def test_page_model_replays_the_run(tmp_path):
         oc = W.youden_threshold(ref[f"{name}_m0"], ref[f"{name}_m1"])
         y = g["youden"]
         assert abs(y["threshold"] - oc.threshold) < 0.02, (name, y["threshold"], oc.threshold)
-        assert abs(y["sensitivity"] - oc.sensitivity) < 5e-4, (name, y["sensitivity"], oc.sensitivity)
-        assert abs(y["falsePositive"] - oc.false_positive) < 5e-4, (name, y["falsePositive"], oc.false_positive)
+        # J is flat near its maximum, so the page's search can settle a little away from the run's cutoff (within the
+        # 0.02 above), which moves both error rates together. Compare the page's error rates with the run's at the
+        # page's own cutoff, and the page's J with the run's within the search's own tolerance.
+        at = W.evaluate(ref[f"{name}_m0"], ref[f"{name}_m1"], y["threshold"])
+        assert abs(y["sensitivity"] - at.sensitivity) < 5e-4, (name, y["sensitivity"], at.sensitivity)
+        assert abs(y["falsePositive"] - at.false_positive) < 5e-4, (name, y["falsePositive"], at.false_positive)
+        assert abs(y["sensitivity"] - y["falsePositive"] - oc.youden_j) < 0.0025, (name, y, oc.youden_j)
 
 
 def test_sensitivity_rows_match_the_page_model(tmp_path):

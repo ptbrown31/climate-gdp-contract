@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -77,6 +78,22 @@ def candidate_urls(url: str) -> list[str]:
     return [url.format(end=year), url.format(end=year - 1)]
 
 
+def download(req: urllib.request.Request, tries: int = 3, wait: float = 20.0) -> tuple[bytes, str | None]:
+    """Read a URL, retrying a timeout or a dropped connection. The World Bank API timed out once on 30 Nov 2026 and
+    answered at once on the next try. An HTTP error (a 404 included) is raised at once for the caller."""
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.read(), resp.headers.get("Last-Modified")
+        except urllib.error.HTTPError:
+            raise
+        except (TimeoutError, ConnectionError, urllib.error.URLError):
+            if k == tries - 1:
+                raise
+            time.sleep(wait * (k + 1))
+    raise AssertionError("unreachable")
+
+
 def fetch(source: Source, raw_dir: Path, refresh: bool = False) -> Path:
     """Download ``source`` into ``raw_dir/<name>/`` unless already cached."""
     out_dir = raw_dir / source.name
@@ -89,9 +106,7 @@ def fetch(source: Source, raw_dir: Path, refresh: bool = False) -> Path:
     for url in candidate_urls(source.url):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                body = resp.read()
-                last_modified = resp.headers.get("Last-Modified")
+            body, last_modified = download(req)
             used = url
             break
         except urllib.error.HTTPError as err:

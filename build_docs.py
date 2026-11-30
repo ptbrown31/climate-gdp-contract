@@ -986,7 +986,7 @@ def memo(x: R) -> str:
         "also appears in a CSV in `outputs/` and under a design label in `outputs/results.json`.",
         "",
         "- **Every term is still provisional.** The terms freeze at the refresh that follows NOAA's 2026 annual value, "
-        "and the conditional contracts list right after.",
+        "and the plain and conditional contracts list right after.",
         f"- **2026 and 2027 temperatures are placeholders** ({t26['mean']:.3f} ± {t26['sd']:.3f} °C for 2026 and "
         f"{t27['mean']:.3f} ± {t27['sd']:.3f} °C for 2027). Each monthly refresh replaces them with whatever NOAA has "
         "published.",
@@ -1249,10 +1249,10 @@ def memo(x: R) -> str:
         "",
         "- The numbers refresh monthly until the freeze.",
         "- NOAA publishes its 2026 annual value ~mid-Jan 2027. The final refresh follows, the terms freeze and the "
-        "**conditional contracts list**.",
+        "**plain and conditional contracts list**.",
         "- NOAA publishes the DJF 2027 RONI ~Mar 2027. Market prices can move on it, and the terms stay fixed.",
-        "- NOAA publishes its 2027 annual value ~mid-Jan 2028. **The matching condition converts and the others are "
-        "refunded.**",
+        f"- NOAA publishes its 2027 annual value ~mid-Jan 2028. **If 2027 is greater than {cond_x(x):.2f} °C, "
+        "conditional positions convert into the plain contract. If not, they are refunded at cost.**",
         f"- The first WDI {x.end} figure appears mid-{x.end + 1}, and **resolution is 1 Oct {x.settle}**.",
         "",
         "**Open questions**",

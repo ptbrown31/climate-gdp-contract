@@ -20,7 +20,7 @@
 
 **Listing:** Proposed to list right after NOAA publishes its 2026 annual global temperature (expected mid-January 2027), as the one WGDPC contract, alongside the conditional contract (ZGTWGDPC) at the same threshold.
 
-**Threshold:** 1.1% a year. It is the growth rate that best separates the two views over all 2027 outcomes, the cutoff that maximises Youden's J (1.09% a year), rounded to 0.1 point.
+**Threshold:** 1.1% a year. It is the growth rate that best separates the two views over all 2027 outcomes, the cutoff that maximises Youden's J (1.08% a year), rounded to 0.1 point.
 
 **Position Accountability:** 250,000 contracts in any one Forecast Market (ForecastEx's standard level).
 
@@ -44,18 +44,18 @@
 
 ### What the contract tests
 
-Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.5% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A Yes outcome, growth above 1.1% a year, means the temperature shocks had no large effect on world output. A No outcome, growth at or below 1.1% a year, is what the paper predicts.
+Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.4% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A Yes outcome, growth above 1.1% a year, means the temperature shocks had no large effect on world output. A No outcome, growth at or below 1.1% a year, is what the paper predicts.
 
 ### The two views
 
 - If temperature shocks have no effect, the chance of Yes is 87%.
-- If the paper is right, the chance of Yes is 18%.
+- If the paper is right, the chance of Yes is 17%.
 
-Youden's J is 0.68, so the contract resolves in line with whichever view is true 84% of the time on average. These chances are over all 2027 outcomes. The article and the contract's page show them within the central range of NOAA's 2027 value, where the 1.1% threshold gives 87% and 18% (J 0.69). Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
+Youden's J is 0.70, so the contract resolves in line with whichever view is true 85% of the time on average. These chances are over all 2027 outcomes. The article and the contract's page show them within the central range of NOAA's 2027 value, where the 1.1% threshold gives 87% and 16% (J 0.70). Each chance comes from one of two sets of 50,000 simulated worlds (common random numbers, seed 20261017), one in which temperature shocks have no effect on GDP and one in which Bilal and Känzig's (2026) estimate holds. These terms never combine the two into one number.
 
 ### Growth in each world
 
-With no temperature effect, average growth from 2026 to 2031 has a median of 1.6% a year and an 80% range of 1.0 to 2.3%. If the paper is right, the median is 0.5% a year and the 80% range is −0.5 to 1.4%. At these rates the average log growth in the Underlying is within 0.03 points of the compound annual rate.
+With no temperature effect, average growth from 2026 to 2031 has a median of 1.6% a year and an 80% range of 1.0 to 2.3%. If the paper is right, the median is 0.4% a year and the 80% range is −0.5 to 1.3%. At these rates the average log growth in the Underlying is within 0.03 points of the compound annual rate.
 
 ### How the conditional contract feeds it
 

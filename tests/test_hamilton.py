@@ -95,9 +95,11 @@ def test_bu_shock_uses_six_lags_from_t_minus_2():
 def test_placeholders_follow_incoming_data():
     """Nine observed months reproduce the original nowcast; a tenth month narrows it; a
     published annual value replaces it; early in a year the regression fallback is used.
-    (Uses the GISTEMP vintage the original nowcast was built on; the logic is product-agnostic.)"""
-    gis, mon = S.read_gistemp(ROOT / "data/raw/gistemp/GLB.Ts+dSST.csv")
-    oni = S.read_oni(ROOT / "data/raw/oni/oni.ascii.txt")
+    (Uses the GISTEMP and ONI vintages the original nowcast was built on, GISTEMP of 8 Oct 2026 and ONI of 3 Oct
+    2026, kept beside the live files because each refresh replaces those and GISTEMP revises past months; the logic
+    is product-agnostic.)"""
+    gis, mon = S.read_gistemp(ROOT / "data/raw/gistemp/GLB.Ts+dSST.2026-10-08.csv")
+    oni = S.read_oni(ROOT / "data/raw/oni/oni.ascii.2026-10-03.txt")
     m9 = mon.copy()
     m9.loc[2026, ["Oct", "Nov", "Dec"]] = np.nan
     p9 = TM.nowcast_annual(m9, oni, 2026, TM.ONSET)

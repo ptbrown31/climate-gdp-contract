@@ -1,7 +1,7 @@
 {
   "url": "https://api.worldbank.org/v2/country/WLD/indicator/NY.GDP.PCAP.PP.KD?format=json&per_page=500",
-  "retrieved_utc": "2026-10-17T11:21:42+00:00",
-  "http_last_modified": "Sat, 17 Oct 2026 11:21:42 GMT",
-  "sha256": "4ea4dd63273a53127057c5981273bc21ca6a5f00a98c8e275f526238a69b63b3",
+  "retrieved_utc": "2026-11-30T22:27:49+00:00",
+  "http_last_modified": "Mon, 30 Nov 2026 08:08:12 GMT",
+  "sha256": "c83bf89b61f25fde5f5826b450a7cb2be8e0d933f11650c4e28277a47e0ecd62",
   "bytes": 15697
 }

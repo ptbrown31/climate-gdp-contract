@@ -33,7 +33,7 @@ Patrick T. Brown. The design is a draft for comment.
 
 `MEMO.md` explains every choice and lists the objections we expect, with answers.
 `CONTRACT_TERMS.md` states the indicative terms. `terms/` holds the three proposed listing documents
-for the plain ladder, the conditional contracts and the flagship contract, in the layout of
+for the plain contract, the conditional contract and the flagship contract, in the layout of
 ForecastEx's contract terms.
 
 ## Reproduction

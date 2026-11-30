@@ -44,21 +44,20 @@
 
 ### What the contract tests
 
-Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.5% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A Yes outcome, growth above 1.1% a year, means the temperature shocks had no large effect on world output. A No outcome, growth at or below 1.1% a year, is what the paper predicts.
+Bilal and Känzig (2026) estimate that a 1 °C global temperature shock lowers world GDP per capita by about 12% six years later. Applied to the temperature shocks since 2015, their estimate predicts growth of about 0.4% a year from 2026 to 2031, against 1.6% with no temperature effect (the IMF's projection less its average past miss). A Yes outcome, growth above 1.1% a year, means the temperature shocks had no large effect on world output. A No outcome, growth at or below 1.1% a year, is what the paper predicts.
 
 ### Chance of Yes by growth rate
 
 | Threshold | Chance of Yes if temperature shocks have no effect | Chance of Yes if the paper is right |
 |---|---|---|
-| 0.1% | 100% | 70% |
-| 0.3% | 99% | 60% |
-| 0.5% | 98% | 48% |
-| 0.7% | 96% | 37% |
-| 0.9% | 92% | 27% |
-| 1.0% | 90% | 22% |
-| **1.1%** | **87%** | **18%** |
-| 1.2% | 82% | 15% |
-| 1.3% | 77% | 12% |
+| 0.1% | 100% | 68% |
+| 0.3% | 99% | 57% |
+| 0.5% | 98% | 46% |
+| 0.7% | 96% | 35% |
+| 0.9% | 92% | 25% |
+| 1.0% | 90% | 21% |
+| **1.1%** | **87%** | **17%** |
+| 1.3% | 77% | 11% |
 | 1.5% | 62% | 7% |
 | 1.7% | 45% | 4% |
 | 1.9% | 29% | 2% |
@@ -68,7 +67,7 @@ Only the 1.1% threshold lists (in bold). The other rows show where each view put
 
 ### Growth in each world
 
-With no temperature effect, average growth from 2026 to 2031 has a median of 1.6% a year and an 80% range of 1.0 to 2.3%. If the paper is right, the median is 0.5% a year and the 80% range is −0.5 to 1.4%. At these rates the average log growth in the Underlying is within 0.03 points of the compound annual rate.
+With no temperature effect, average growth from 2026 to 2031 has a median of 1.6% a year and an 80% range of 1.0 to 2.3%. If the paper is right, the median is 0.4% a year and the 80% range is −0.5 to 1.3%. At these rates the average log growth in the Underlying is within 0.03 points of the compound annual rate.
 
 ### Timeline
 
