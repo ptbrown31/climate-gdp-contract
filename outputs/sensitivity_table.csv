@@ -14,8 +14,8 @@ Background growth,IMF misses not netted in the paper’s world,,2.2630,1.0435,0.
 Background growth,Trend from 1991,,1.8980,1.2534,0.8227,0.1654,0.6573,0.9096,0.8808,0.2341
 Background growth,Trend from 2000,,2.2925,1.6797,0.8416,0.1640,0.6776,0.9174,0.9571,0.4136
 Background growth,Trend from 2005,,2.2641,1.6726,0.8336,0.1924,0.6412,0.9025,0.9394,0.4067
-Temperatures,Cool 2027 range,cool,2.2630,1.1386,0.7891,0.1476,0.6415,0.8893,0.8683,0.2277
-Temperatures,Warm 2027 range,warm,2.2630,1.0326,0.8623,0.1090,0.7533,0.9412,0.8683,0.1183
+Temperatures,2027 above 1.45 °C (the conditional contract),above,2.2630,1.0612,0.8460,0.1180,0.7281,0.9302,0.8683,0.1415
+Temperatures,2027 at or below 1.45 °C,at_or_below,2.2630,1.1357,0.7849,0.1464,0.6385,0.8882,0.8683,0.2301
 Temperatures,No shocks after 2027,,2.2630,1.0817,0.8292,0.1250,0.7042,0.9198,0.8683,0.1640
 Temperatures,Shocks of 2023–27 only,,2.2630,1.1140,0.7918,0.1372,0.6546,0.8946,0.8683,0.2142
 Temperatures,Shocks of 2026–27 only,,2.2630,1.2823,0.6470,0.2200,0.4270,0.7704,0.8683,0.4683

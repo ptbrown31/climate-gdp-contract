@@ -859,7 +859,7 @@
       "M_rms": 8.187513978425972
     }
   ],
-  "refreshed_utc": "2026-11-30T22:28:51+00:00",
+  "refreshed_utc": "2026-12-08T19:30:25+00:00",
   "contract_primary": {
     "threshold": -5.9395657884594355,
     "threshold_pct_level": -5.766614643061663,
@@ -2648,35 +2648,35 @@
       },
       {
         "group": "Temperatures",
-        "label": "Cool 2027 range",
-        "bin": "cool",
+        "label": "2027 above 1.45 \u00b0C (the conditional contract)",
+        "bin": "above",
         "settings": {
-          "t27": "bin:cool"
+          "t27": "bin:above"
         },
         "drift_pp": 2.2629632355118177,
-        "threshold_growth_pp": 1.1386133569580033,
-        "sensitivity": 0.7891,
-        "false_positive": 0.14756,
-        "youden_j": 0.64154,
-        "auc": 0.8893082999999999,
+        "threshold_growth_pp": 1.06118703611329,
+        "sensitivity": 0.84604,
+        "false_positive": 0.11796,
+        "youden_j": 0.7280800000000001,
+        "auc": 0.9302433312,
         "p_yes_no_effect_at_strike": 0.86826,
-        "p_yes_paper_at_strike": 0.2277
+        "p_yes_paper_at_strike": 0.14152
       },
       {
         "group": "Temperatures",
-        "label": "Warm 2027 range",
-        "bin": "warm",
+        "label": "2027 at or below 1.45 \u00b0C",
+        "bin": "at_or_below",
         "settings": {
-          "t27": "bin:warm"
+          "t27": "bin:at_or_below"
         },
         "drift_pp": 2.2629632355118177,
-        "threshold_growth_pp": 1.032581563160523,
-        "sensitivity": 0.86226,
-        "false_positive": 0.109,
-        "youden_j": 0.75326,
-        "auc": 0.9411794528,
+        "threshold_growth_pp": 1.1357208131022245,
+        "sensitivity": 0.78492,
+        "false_positive": 0.14644,
+        "youden_j": 0.6384799999999999,
+        "auc": 0.8881956016,
         "p_yes_no_effect_at_strike": 0.86826,
-        "p_yes_paper_at_strike": 0.11826
+        "p_yes_paper_at_strike": 0.23008
       },
       {
         "group": "Temperatures",

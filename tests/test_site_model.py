@@ -31,6 +31,8 @@ CASES = [
     ("cool", {"t27": "bin:cool"}, 2031),
     ("central", {"t27": "bin:central"}, 2031),
     ("warm", {"t27": "bin:warm"}, 2031),
+    ("above", {"t27": "bin:above"}, 2031),              # the conditional contract (GT 2027 greater than 1.45 C)
+    ("at_or_below", {"t27": "bin:at_or_below"}, 2031),
     ("frozen", {"t27": "forecast", "baseline": "frozen"}, 2031),
     ("panel", {"t27": "forecast", "irf": "PWT_panel"}, 2031),
     ("bu", {"t27": "forecast", "irf": "BU_ts"}, 2031),
@@ -91,8 +93,13 @@ def test_sensitivity_rows_match_the_page_model(tmp_path):
         assert abs(y["sensitivity"] - y["falsePositive"] - r["youden_j"]) < 2e-3, (r["label"], y)
 
 
-def test_page_opens_on_the_published_central_contract():
+def test_page_opens_on_the_plain_contract():
+    """Since 30 Nov 2026 the page opens on the plain contract at the one listed strike, over all 2027 outcomes,
+    and publishes the conditional contract's two sides of the GT threshold with their 2027 draws."""
     model = json.loads(BUNDLE.read_text())
-    d = model["defaults"]
-    central = next(b for b in model["published"]["bins"] if b["bin"] == "central")
-    assert d["t27"] == "bin:central" and d["strike"] == central["strike"] and d["endYear"] == model["endYear"]
+    d, pub = model["defaults"], model["published"]
+    assert d["t27"] == "forecast" and d["strike"] == pub["plain"]["strike"] == model["ladder"]["strikes"][0]
+    assert d["endYear"] == model["endYear"]
+    assert [s["side"] for s in pub["sides"]] == ["above", "at_or_below"]
+    assert [s["name"] for s in model["temps"]["sides"]] == ["above", "at_or_below"]
+    assert model["paths"]["binOrder"][-2:] == ["above", "at_or_below"]

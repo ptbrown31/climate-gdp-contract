@@ -98,16 +98,18 @@ def fig_temperature(res, T, djf):
                 color=INK, ha="right", va="bottom")
     ax.annotate("2027\nestimate", (2027, t27), xytext=(-9, 13), textcoords="offset points", fontsize=9,
                 color=INK, ha="right", va="bottom")
-    # the three ranges of NOAA's 2027 value the contracts are conditioned on
+    # the conditional contract's condition on NOAA's 2027 value (since 30 Nov 2026): it counts above the GT threshold
     lo, hi = t27 - 1.645 * s27 - 0.03, t27 + 1.645 * s27 + 0.03
-    e1, e2 = bins["central"]["lower"], bins["central"]["upper"]
+    gc = res["gt_condition"]
+    gx = gc["gt_threshold"]
+    edge = next(s for s in gc["sides"] if s["side"] == "above")["lower"]   # halfway between two published values
     x0, w = 2028.1, 0.75
-    for (a, b), col, name in (((lo, e1), BLUE_LIGHT, "cool"), ((e1, e2), "#c9c8c0", "central"),
-                               ((e2, hi), RED_LIGHT, "warm")):
+    for (a, b), col in (((lo, edge), "#c9c8c0"), ((edge, hi), RED_LIGHT)):
         ax.add_patch(plt.Rectangle((x0, a), w, b - a, color=col, lw=0, zorder=3))
-        lab = bins[name]["condition"].replace(" C", " °C").replace(" to ", "–")
-        ax.text(x0 + w + 0.35, (a + b) / 2, f"{name.capitalize()}: {lab}", va="center", ha="left", fontsize=8.3,
-                color=INK)
+    ax.text(x0 + w + 0.35, edge + 0.02, f"Above {gx:.2f} °C, the\nconditional contract counts", va="bottom",
+            ha="left", fontsize=8.3, color=INK)
+    ax.text(x0 + w + 0.35, edge - 0.02, f"{gx:.2f} °C or lower,\nrefunded at cost", va="top", ha="left", fontsize=8.3,
+            color=INK)
     ax.plot([2027.25, x0 - 0.1], [t27, t27], color=MUTED, lw=0.8, zorder=2)
     ax.annotate("2026\nestimate", (2026, t26), xytext=(9, -14), textcoords="offset points", fontsize=8.6,
                 color=INK2, va="top")
@@ -122,7 +124,7 @@ def fig_temperature(res, T, djf):
     ax.set_ylabel("°C above the 1901–2000 average")
     ax.legend(loc="upper left", handletextpad=0.5, borderaxespad=0.2)
     header(ax, "Global temperature rises in steps, and strong El Niños set the timing",
-           "Global average surface temperature, 1950–2025, estimates for 2026–27, and the three 2027 ranges")
+           "Global average surface temperature, 1950–2025, estimates for 2026–27, and the 2027 condition")
     save(fig, "fig1_temperature.png")
 
 
@@ -433,7 +435,7 @@ def fig_timeline(base, end):
     settle = end + 1
     rows = [
         ("Open for comment;\nestimates updated monthly", d(2026, 10), d(2027, 1.5), ORANGE, ""),
-        ("Conditional contracts\ntrade", d(2027, 1.5), d(2028, 1.5), P.AQUA, ""),
+        ("Conditional contract\ntrades", d(2027, 1.5), d(2028, 1.5), P.AQUA, ""),
         ("Growth period measured", d(base + 1, 1), d(end + 1, 1), BLUE, ", ".join(str(y) for y in range(base + 1, end + 1))),
         (f"World Bank publishes\nits {end} estimate", d(end + 1, 7), d(settle, 10), INK2, ""),
     ]
@@ -450,7 +452,7 @@ def fig_timeline(base, end):
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([r[0] for r in rows], fontsize=9.3)
     for x, lab, ytop, ha in [(d(2027, 1.5), "Mid-Jan 2027: NOAA’s 2026 value;\ncontracts list", -2.05, "left"),
-                             (d(2028, 1.5), "Mid-Jan 2028: NOAA’s 2027 value;\nthe matching contract converts",
+                             (d(2028, 1.5), "Mid-Jan 2028: NOAA’s 2027 value;\nthe conditional contract converts\nor is refunded",
                               -1.2, "left"),
                              (d(settle, 10), f"Oct 1, {settle}:\ncontracts resolve", -2.05, "right")]:
         ax.vlines(x, ytop + 0.05, len(rows) - 0.5, color=INK, lw=1.2, ls=(0, (3, 2)), zorder=1)

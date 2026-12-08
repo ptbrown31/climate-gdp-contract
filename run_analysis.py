@@ -514,7 +514,7 @@ def main(refresh: bool = False):
         "window_end": A.TREND_END, "strike": strike, "rows": tt.to_dict(orient="records"),
         "note": "the trend baseline's average and spread from each start year through window_end; starts stop "
                 "at 2005 so every window holds the 2009 recession"}
-    bin_sims = {r.bin: r.sim for r in bins.itertuples()}
+    bin_sims = {r.bin: r.sim for r in bins.itertuples()} | {r.side: r.sim for r in split.itertuples()}
     srows = []
     for sp in A.sensitivity_specs(D):
         d = sp["design"] or D

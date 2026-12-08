@@ -535,8 +535,10 @@ def sensitivity_specs(P: Design) -> list[dict]:
         row(bg, "IMF misses not netted in the paper’s world", replace(P, h1_background="raw"), {"netting": False}),
         *[row(bg, f"Trend from {s}", trend_design(P, s), {"baseline": "frozen", "trendStart": s})
           for s in (1991, 2000, 2005)],
-        row(tp, "Cool 2027 range", bin="cool", settings={"t27": "bin:cool"}),
-        row(tp, "Warm 2027 range", bin="warm", settings={"t27": "bin:warm"}),
+        # the two sides of the conditional contract's GT threshold (the three 2027 ranges until 30 Nov 2026)
+        row(tp, f"2027 above {GT_CONDITION:.2f} °C (the conditional contract)", bin="above",
+            settings={"t27": "bin:above"}),
+        row(tp, f"2027 at or below {GT_CONDITION:.2f} °C", bin="at_or_below", settings={"t27": "bin:at_or_below"}),
         row(tp, "No shocks after 2027", replace(P, future_temps="none"), {"future": "none"}),
         row(tp, "Shocks of 2023–27 only", replace(P, scope="recent"), {"scope": "recent"}),
         row(tp, "Shocks of 2026–27 only", replace(P, scope="incremental"), {"scope": "incremental"}),

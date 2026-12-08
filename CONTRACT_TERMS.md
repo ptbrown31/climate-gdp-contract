@@ -1,6 +1,6 @@
 # Draft contract specification for world GDP per capita after the 2023–27 global temperature shocks
 
-*This is a **draft for comment**, refreshed 2026-11-30. The contracts were redesigned on 30 Oct 2026, and on 4 Nov 2026 their conditioning event moved to ForecastEx's Global Temperature contract (see the changes at the end).*
+*This is a **draft for comment**, refreshed 2026-12-08. The contracts were redesigned on 30 Oct 2026, and on 4 Nov 2026 their conditioning event moved to ForecastEx's Global Temperature contract (see the changes at the end).*
 
 - One **conditional contract** is proposed to list right after NOAA publishes its **2026 annual value (expected mid-January 2027)**. Its question counts only if ForecastEx's Global Temperature contract for 2027 at 1.45 °C resolves Yes, that is, if NOAA's 2027 global temperature is greater than 1.45 °C.
 - The **plain contract** asks the same question at the same strike with no temperature condition and lists at the same time. Its terms are in `terms/plain_ladder_terms.md`.

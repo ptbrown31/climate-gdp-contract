@@ -154,6 +154,15 @@ def family(ctx, D, key: str) -> dict:
             "innovation": [float(c) for c in filt.coef], "innovationSample": f"{filt.sample}, n={filt.n}"}
 
 
+def plain_at(res: dict, strike: float) -> dict:
+    """The plain contract's chances at the listed strike, over all 2027 outcomes, from the run's ladder."""
+    row = next(r for r in res["conditional_contracts"]["ladder"]
+               if r["condition"].startswith("none") and round(r["strike_pct_yr"], 2) == round(strike, 2))
+    return {"strike": strike, "p_yes_no_effect_at_strike": row["p_yes_no_effect"],
+            "p_yes_paper_at_strike": row["p_yes_paper"],
+            "j_at_strike": row["p_yes_no_effect"] - row["p_yes_paper"]}
+
+
 def main():
     res = json.loads((ROOT / "outputs/results.json").read_text())
     end = int(res["end_year"]["selected"])
@@ -163,7 +172,8 @@ def main():
 
     prim = A.simulate(ctx, D, N_PATHS, SEED)
     frozen = A.simulate(ctx, replace(D, baseline="frozen"), N_PATHS, SEED)
-    bins = A.conditional_bins(ctx, D, N_PATHS, SEED)
+    bins = A.conditional_bins(ctx, D, N_PATHS, SEED)              # the three 2027 ranges, kept for the old page
+    split = A.conditional_split(ctx, D, A.GT_CONDITION, N_PATHS, SEED)   # the two sides of the GT threshold
     inp = prim.inputs
     yrs = np.asarray(prim.years)
     if list(yrs) != YEARS:
@@ -178,7 +188,8 @@ def main():
               ("z26", (np.asarray(inp["T26"]) - ctx.T26[0]) / ctx.T26[1]),
               ("z27", (np.asarray(inp["T27"]) - ctx.T27[0]) / ctx.T27[1]),
               ("future", np.column_stack([inp["future_raw"][t] for t in fut_years])),
-              ("t27bins", np.column_stack([np.asarray(r.sim.inputs["T27"]) - m27 for r in bins.itertuples()])),
+              ("t27bins", np.column_stack([np.asarray(r.sim.inputs["T27"]) - m27
+                                           for r in [*bins.itertuples(), *split.itertuples()]])),
               ("d0base", prim.D0[:, jb])]                    # the 2025-to-2026 miss, for levels from 2025
     raw, meta = pack(fields, N_PATHS)
     written: set = set()
@@ -241,7 +252,7 @@ def main():
         "n": N_PATHS, "seed": SEED, "years": YEARS, "anchor": A.ANCHOR, "base": D.base_year,
         "endYears": END_YEARS, "endYear": end, "hMax": I.H_MAX, "beyond": D.beyond,
         "paths": {"file": paths_file, "fields": meta, "futureYears": fut_years, "t27center": m27,
-                  "binOrder": list(bins.bin)},
+                  "binOrder": list(bins.bin) + list(split.side)},
         "pathsFrozen": {"file": trend_default["file"], "fields": trend_default["fields"]},
         "trend": {"windowEnd": A.TREND_END, "default": int(D.calib[0]), "starts": trend},
         "noaa": {"first": int(noaa.index.min()), "T": [round(float(v), 4) for v in noaa.values]},
@@ -253,6 +264,11 @@ def main():
                   "bins": [{"name": r.bin, "lower": None if not np.isfinite(r.lower) else float(r.lower),
                             "upper": None if not np.isfinite(r.upper) else float(r.upper), "level": float(r.level),
                             "probNow": float(r.prob_now)} for r in bins.itertuples()],
+                  # the conditional contract counts above the GT threshold (since 30 Nov 2026)
+                  "gtThreshold": float(A.GT_CONDITION),
+                  "sides": [{"name": r.side, "lower": None if not np.isfinite(r.lower) else float(r.lower),
+                             "upper": None if not np.isfinite(r.upper) else float(r.upper),
+                             "probNow": float(r.prob_now)} for r in split.itertuples()],
                   "strongElNinoYears": [int(y) for y, v in djf_oni.items() if v >= 1.5 and 1950 <= y <= 2025],
                   "analogYears": [int(y) for y in ctx.enso_paths.analog_years]},
         "irfs": irfs, "nwScale": nw_scale,
@@ -268,11 +284,10 @@ def main():
                 "series": "World Bank WDI NY.GDP.PCAP.PP.KD (world GDP per capita, PPP, constant 2021 dollars)",
                 "lastUpdated": ctx.wdi_meta.get("lastupdated")},
         "defaults": {"irf": "PWT_ts", "uncertainty": "boot", "share": 1.0, "baseline": "imf", "missShare": 1.0,
-                     "spread": 1.0, "netting": True, "t26": "forecast", "t27": "bin:central", "t26Value": None,
+                     "spread": 1.0, "netting": True, "t26": "forecast", "t27": "forecast", "t26Value": None,
                      "t27Value": None, "future": "simulate", "scope": D.scope, "endYear": end,
                      "trendStart": int(D.calib[0]),
-                     "strike": float(next(b for b in res["conditional_contracts"]["bins"]
-                                          if b["bin"] == "central")["strike"])},
+                     "strike": float(LADDER[0])},                # the page opens on the plain contract
         "published": {
             "contract": {k: res["contract_primary"][k] for k in ("threshold", "sensitivity", "false_positive",
                                                                  "youden_j", "threshold_growth_equivalent_pp",
@@ -281,6 +296,12 @@ def main():
                                         "false_positive", "youden_j", "p_yes_no_effect_at_strike",
                                         "p_yes_paper_at_strike", "prob_now")}
                      for b in res["conditional_contracts"]["bins"]],
+            # the plain contract at the listed strike, and the two sides of the conditional contract's threshold
+            "plain": plain_at(res, LADDER[0]),
+            "sides": [{k: s[k] for k in ("side", "condition", "gt_threshold", "lower", "upper", "prob_now",
+                                        "growth_bar", "youden_j", "p_yes_no_effect_at_strike",
+                                        "p_yes_paper_at_strike", "j_at_strike")}
+                      for s in res["gt_condition"]["sides"]],
             "scan": [{k: r[k] for k in ("end_year", "threshold", "growth_bar", "sensitivity", "false_positive",
                                         "youden_j")} for r in res["end_year"]["scan"]],
             "variants": [dict({k: v[k] for k in ("variant", "threshold_growth_pp", "sensitivity", "false_positive",
@@ -331,6 +352,8 @@ def main():
         ref[f"trend{s}_m0"], ref[f"trend{s}_m1"] = trend_sims[s].m0, trend_sims[s].m1
     for r in bins.itertuples():
         ref[f"{r.bin}_m0"], ref[f"{r.bin}_m1"] = r.sim.m0, r.sim.m1
+    for r in split.itertuples():
+        ref[f"{r.side}_m0"], ref[f"{r.side}_m1"] = r.sim.m0, r.sim.m1
     for key, d in [("panel", replace(D, irf="PWT_panel")), ("bu", replace(D, irf="BU_ts")),
                    ("transitory", replace(D, irf="PWT_ts_transitory")), ("recent", replace(D, scope="recent")),
                    ("nofuture", replace(D, future_temps="none")), ("point", replace(D, irf_uncertainty=False)),
