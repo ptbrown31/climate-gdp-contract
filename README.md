@@ -25,8 +25,8 @@ Patrick T. Brown. The design is a draft for comment.
    response applies to every shock since 2015 and to simulated shocks after 2027 (`future_temps.py`,
    `analysis.py`).
 4. **Sets the terms** from information available before listing. It picks the end year and the
-   cutoff that best separate the two views (Youden's J, `wager.py`) and defines three contracts
-   conditional on NOAA's 2027 value.
+   cutoff that best separate the two views (Youden's J, `wager.py`) and defines one conditional
+   contract, which counts only if NOAA's 2027 value is greater than 1.45 °C.
 5. **Writes the page's data** (`build_site_data.py`, `build_site_article.py`). The page's model,
    `site_tab/js/elnino-model.js`, replays the same 50,000 paths. `tests/test_site_model.py` checks
    it against the run, path by path, on twelve designs.
@@ -55,6 +55,18 @@ Download each IMF file from its source in the table into the folder shown.
 | `NGDP_RPCH.json` | `data/raw/imf/` | [IMF DataMapper API, NGDP_RPCH](https://www.imf.org/external/datamapper/api/v1/NGDP_RPCH) (October 2026 WEO) | `5200170b0f19f025e4e0a4e7685d8d5182e11068bff6ef4c92aea400739f0148` |
 | `LP.json` | `data/raw/imf/` | [IMF DataMapper API, LP](https://www.imf.org/external/datamapper/api/v1/LP) (October 2026 WEO) | `9ddc36efbd0d0e8166afa9d00e99526425b3c484daf83f5c230af38213410dd0` |
 | `countries.json` | `data/raw/imf/` | [IMF DataMapper API, country list](https://www.imf.org/external/datamapper/api/v1/countries) (saved 17 October 2026 with the files above) | `8e0365234e90b2a0e94c36e9d909cee9c5658c87270c400d7b59971691511307` |
+
+The Letter's Fig. 13 compares the paper's estimates with the El Niño losses that Callahan and Mankin
+([Science, 2023](https://doi.org/10.1126/science.adf2983)) posted with their code. The three files
+are from commit `94ede5e` of
+[ccallahan45/CallahanMankin_ENSOEconomics](https://github.com/ccallahan45/CallahanMankin_ENSOEconomics),
+folder `Data/SummaryData/`, saved on 8 December 2026 into `data/external/callahan_mankin_2023/`.
+
+| File | SHA-256 |
+|---|---|
+| `event_damages_1983_by_year-country.csv` | `a2a89c12f321d7fdaeb6c3adf03844c4e9f9eafc90b8e24aacfa8cb0584f230a` |
+| `event_damages_1998_by_year-country.csv` | `faca1b9bac8c8aca13012f39b37f40333ddab37d5f57200c12c23bbcb2e82f30` |
+| `event_damages_2016_by_year-country.csv` | `3c26187c40aebe456828ad61e8bd9db6e442f4170910fc9c909992d935c2c023` |
 
 The public-domain and CC BY series (NOAA, NASA GISTEMP, the Oceanic Niño indices, World Bank WDI)
 are in `data/raw/` as the published run downloaded them, each with its `vintage.json` (address,
