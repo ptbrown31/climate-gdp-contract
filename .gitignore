@@ -9,4 +9,8 @@ data/raw/berkeley/
 # written by the run and by build_site_data.py
 outputs/*.npz
 site_tab/data/
+# written by the Letter's figure script
+docs/letter/figures/
+docs/letter/numbers.json
+docs/letter/ed_table2.md
 tests/fixtures/

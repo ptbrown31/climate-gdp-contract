@@ -30,6 +30,9 @@ Patrick T. Brown. The design is a draft for comment.
 5. **Writes the page's data** (`build_site_data.py`, `build_site_article.py`). The page's model,
    `site_tab/js/elnino-model.js`, replays the same 50,000 paths. `tests/test_site_model.py` checks
    it against the run, path by path, on twelve designs.
+6. **Draws the figures of the Letter**, the write-up on the contract's page
+   (`docs/letter/make_figures.py`), from the run's outputs. Fig. 13 compares the paper's estimates
+   for three past El Niños with Callahan and Mankin's.
 
 `MEMO.md` explains every choice and lists the objections we expect, with answers.
 `CONTRACT_TERMS.md` states the indicative terms. `terms/` holds the three proposed listing documents
@@ -56,11 +59,15 @@ Download each IMF file from its source in the table into the folder shown.
 | `LP.json` | `data/raw/imf/` | [IMF DataMapper API, LP](https://www.imf.org/external/datamapper/api/v1/LP) (October 2026 WEO) | `9ddc36efbd0d0e8166afa9d00e99526425b3c484daf83f5c230af38213410dd0` |
 | `countries.json` | `data/raw/imf/` | [IMF DataMapper API, country list](https://www.imf.org/external/datamapper/api/v1/countries) (saved 17 October 2026 with the files above) | `8e0365234e90b2a0e94c36e9d909cee9c5658c87270c400d7b59971691511307` |
 
-The Letter's Fig. 13 compares the paper's estimates with the El Niño losses that Callahan and Mankin
-([Science, 2023](https://doi.org/10.1126/science.adf2983)) posted with their code. The three files
-are from commit `94ede5e` of
+The Letter's Fig. 13 also needs the El Niño losses that Callahan and Mankin
+([Science, 2023](https://doi.org/10.1126/science.adf2983)) posted with their code. Download the
+three files from commit `94ede5e` of
 [ccallahan45/CallahanMankin_ENSOEconomics](https://github.com/ccallahan45/CallahanMankin_ENSOEconomics),
-folder `Data/SummaryData/`, saved on 8 December 2026 into `data/external/callahan_mankin_2023/`.
+folder `Data/SummaryData/`. The figure script checks each file against the SHA-256 in the table,
+from the copies saved on 8 December 2026.
+
+    mkdir -p data/external/callahan_mankin_2023
+    for y in 1983 1998 2016; do f=event_damages_${y}_by_year-country.csv; curl -sSfo data/external/callahan_mankin_2023/$f https://raw.githubusercontent.com/ccallahan45/CallahanMankin_ENSOEconomics/94ede5e7959202573b091d04f5706f0f062e0d2e/Data/SummaryData/$f; done
 
 | File | SHA-256 |
 |---|---|
@@ -79,6 +86,7 @@ world series, which `wdi_revisions.py` reads. Anything missing is downloaded on 
     python -I run_analysis.py --refresh  # downloads every public series again, then runs
     python -I build_site_data.py         # the page's model files, in site_tab/data/elnino/
     python -I wdi_revisions.py           # the WDI archive check behind the resolution date
+    python -I docs/letter/make_figures.py  # the Letter's figures, after the run (about two minutes)
     python -I -m pytest tests -q
 
 `outputs/` holds the published run's results (`results.json` and the tables), so they can be read
@@ -102,10 +110,11 @@ without running anything. To see the page locally with the public site's styles,
 | `wdi_revisions.py` | When the World Bank's first estimate appears and how much it moves after, from its archive of past WDI versions (`outputs/wdi_revisions.*`) |
 | `site_tab/` | The page's HTML, CSS, model (`js/elnino-model.js`) and figures (`js/climate-gdp.js`) |
 | `docs/article_v2/make_figures.py` | The article's static figures |
+| `docs/letter/make_figures.py` | The Letter's figures, and the numbers the Letter quotes from them (`numbers.json`) |
 | `tests/` | Unit tests, the replication checks, and the page-model check |
 
 ## Licence
 
 The code is under the MIT licence (`LICENSE`). The data keep their sources' terms. NOAA and NASA
-data are US government works, World Bank WDI data are CC BY 4.0, and the IMF's and the authors'
-files are not included here.
+data are US government works, World Bank WDI data are CC BY 4.0, and the IMF's files, the authors'
+files and Callahan and Mankin's files are not included here.
