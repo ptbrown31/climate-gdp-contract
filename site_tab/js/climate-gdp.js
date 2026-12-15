@@ -329,8 +329,15 @@ window.WXGdp = (() => {
     // behind the bars, each view's chance of Yes at every strike on the axis, as Fig. 1b's legend has it, with a
     // readout of both at the level under the pointer
     const strikeAt = o.strikeAt;
-    const sx = [], xa = strikeAt(F.y0), xb = strikeAt(F.y1);
-    for (let i = 0; i <= 120; i++) sx.push(xa + (xb - xa) * i / 120);
+    // each curve at every hundredth of a point, as the Letter's Fig. 2d samples it, and at each strike the ladder marks,
+    // so the history-drawn design's steps (its no-effect growth takes one value per window) stay steps and every mark
+    // sits on its curve
+    const xa = strikeAt(F.y0), xb = strikeAt(F.y1), sLo = Math.min(xa, xb), sHi = Math.max(xa, xb);
+    const step = 0.01 * Math.max(1, Math.ceil((sHi - sLo) / 40));
+    const sx = [sLo, sHi];
+    for (let i = Math.ceil(sLo / step); i * step < sHi; i++) sx.push(i * step);
+    ladder.concat([S.strike]).forEach(x => { if (x > sLo && x < sHi) sx.push(x); });
+    sx.sort((a, b) => a - b);
     const who1 = S.share === 1 ? 'the paper is right' : pct(S.share) + ' of the paper';
     const guide = el('line', { x1: px(0), x2: px(100), stroke: 'var(--rule)', 'stroke-dasharray': '3 3', 'pointer-events': 'none', opacity: 0 });
     const zone = el('rect', { x: px(0), y: F.T, width: px(100) - px(0), height: F.H - F.T - F.B, fill: 'transparent' });
@@ -1498,12 +1505,18 @@ window.WXGdp = (() => {
     svg.appendChild(txt('Chance of “No” if there is no temperature effect (%)', { x: (F.L + F.W - F.R) / 2, y: F.H - 22, 'text-anchor': 'middle', class: 'axl' }));
     svg.appendChild(txt('Chance of “No” if the paper is right (%)', { x: F.L - 36, y: (F.T + F.H - F.B) / 2, 'text-anchor': 'middle', class: 'axl', transform: 'rotate(-90 ' + (F.L - 36) + ' ' + ((F.T + F.H - F.B) / 2) + ')' }));
     svg.appendChild(el('line', { x1: F.x(0), y1: F.y(0), x2: F.x(100), y2: F.y(100), stroke: 'var(--rule)', 'stroke-dasharray': '4 3' }));
-    // the curve at 400 thresholds through the pooled range, and the area under it, P(paper's path < no-effect path)
-    const lo = Math.min(s0[0], s1[0]), hi = Math.max(s0[n0 - 1], s1[n1 - 1]), pts = [[0, 0]];
-    for (let i = 0; i <= 400; i++) {
-      const c = lo + (hi - lo) * i / 400;
-      pts.push([100 * ElNinoModel.countLE(s0, c) / n0, 100 * ElNinoModel.countLE(s1, c) / n1]);
-    }
+    // the curve at 2,000 thresholds through the pooled range and at the strike's, drawn in steps (across, then up) as
+    // the Letter's Fig. 8b is, since the no-effect view's growth takes one value per window; and the area under it,
+    // P(paper's path < no-effect path)
+    const lo = Math.min(s0[0], s1[0]), hi = Math.max(s0[n0 - 1], s1[n1 - 1]), pts = [[0, 0]], cs = [(x - R.mu(E)) * R.k(E)];
+    for (let i = 0; i <= 2000; i++) cs.push(lo + (hi - lo) * i / 2000);
+    cs.sort((a, b) => a - b).forEach(c => {
+      const a = 100 * ElNinoModel.countLE(s0, c) / n0, b = 100 * ElNinoModel.countLE(s1, c) / n1;
+      const [pa, pb] = pts[pts.length - 1];
+      if (a === pa && b === pb) return;
+      if (a !== pa) pts.push([a, pb]);
+      pts.push([a, b]);
+    });
     let below = 0, j1 = 0, ties = 0;
     for (let i = 0; i < n0; i++) {
       while (j1 < n1 && s1[j1] < s0[i]) j1++;
