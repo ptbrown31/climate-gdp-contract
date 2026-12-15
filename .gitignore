@@ -8,9 +8,13 @@ data/raw/imf_hist/
 data/raw/berkeley/
 # written by the run and by build_site_data.py
 outputs/*.npz
+outputs/windows/*.npz
 site_tab/data/
-# written by the Letter's figure script
+tests/fixtures/
+# written by the Letter's figure scripts
 docs/letter/figures/
 docs/letter/numbers.json
 docs/letter/ed_table2.md
-tests/fixtures/
+docs/letter/figures_v2/
+docs/letter/numbers_v2.json
+docs/letter/table2_v2.md

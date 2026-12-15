@@ -1,0 +1,10 @@
+label,baseline_growth_pp,no_effect_median,no_effect_q10,no_effect_q90,paper_median,best_threshold_pp,youden_j,auc,p_yes_no_effect_at_strike,p_no_no_effect_at_strike,p_yes_paper_at_strike,p_no_paper_at_strike,youden_j_at_strike
+Published design (history-drawn background),2.0406,2.0245,1.4399,3.0516,0.9274,1.5669,0.7260,0.8969,0.8670,0.1330,0.1610,0.8390,0.7060
+"Joined record since 1860 (Barro–Ursúa, Penn World Table, World Bank)",1.9505,2.0245,0.7692,3.0669,0.7805,1.5643,0.6266,0.8449,0.7746,0.2254,0.1645,0.8355,0.6101
+Weights halve every 10 years,2.0516,2.0245,1.5678,3.0516,0.9760,1.6485,0.7364,0.9004,0.8835,0.1165,0.1648,0.8352,0.7187
+Weights halve every 30 years,2.0330,2.0245,1.4399,3.0516,0.9054,1.5643,0.7214,0.8962,0.8564,0.1436,0.1550,0.8450,0.7014
+Equal weights on every stretch,2.0100,2.0245,1.4399,2.9059,0.8591,1.5641,0.7044,0.8906,0.8385,0.1615,0.1531,0.8469,0.6854
+Years pulled singly,2.0048,2.1316,0.9543,2.9224,0.7910,1.5712,0.5503,0.8518,0.7279,0.2721,0.1780,0.8220,0.5499
+Smoothed draw (each stretch spread over its neighbourhood),2.0406,2.0183,1.3545,2.8512,0.9200,1.5248,0.6440,0.8915,0.8075,0.1925,0.1704,0.8296,0.6372
+No netting in the paper’s world,2.0406,2.0245,1.4399,3.0516,0.6272,1.5621,0.7874,0.9264,0.8670,0.1330,0.1041,0.8959,0.7629
+IMF projection with its past misses (published until the switch; not in the Letter),2.2630,1.6401,0.9991,2.3175,0.4270,1.0751,0.6976,0.9166,0.5351,0.4649,0.0497,0.9503,0.4855

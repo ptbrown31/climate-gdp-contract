@@ -31,6 +31,7 @@ import pandas as pd  # noqa: E402
 
 from bk_elnino import analysis as A  # noqa: E402
 from bk_elnino import baseline as B  # noqa: E402
+from bk_elnino import hamilton as H  # noqa: E402
 from bk_elnino import irf as I  # noqa: E402
 from bk_elnino import sources as S  # noqa: E402
 
@@ -365,5 +366,349 @@ def main():
     print(f"wrote {OUT} ({size / 1e6:.1f} MB): {len(irfs)} estimates, {N_PATHS} paths, end year {end}")
 
 
+# ============================================================================= the history-drawn design
+# The Letter's design since 14 Dec 2026 (analysis.WINDOWS, Patrick's choice): growth with no temperature effect is a
+# whole window of the World Bank's record drawn with recency weights, netted in the paper's world. ``--windows`` writes
+# its bundle to a folder of its own, which the page reads from data/snapshots/elnino/windows/ since it moved to this
+# design in December 2026. Without the flag the script writes the IMF design's bundle (site_tab/data/elnino/), which
+# the page drew until then.
+OUT_W = ROOT / "site_tab" / "data" / "elnino_windows"
+FIXTURE_W = ROOT / "tests" / "fixtures" / "site_model_windows_reference.npz"
+HALF_LIVES = {"10": 10.0, "20": 20.0, "30": 30.0, "inf": float("inf")}   # the half-life control's values
+# the run scans end years to 2037 (analysis.SCAN_END_YEARS). The years after 2027 are drawn one after another, so the
+# paths of a run to 2037 extend those of a run to 2031 without changing them, and the page carries them to 2037.
+END_YEARS_W = list(A.SCAN_END_YEARS)
+YEARS_W = list(range(A.ANCHOR + 1, max(END_YEARS_W) + 1))
+FROM_YEARS = (2026, 2027)          # the first year of the growth period: the contract's, and the row that starts later
+HIST_BIN = 0.2                     # Fig. 9b's histogram bins, % a year; one edge sits on the strike
+HIST_RANGE = (-2.0, 4.4)            # as the Letter's Fig. 9b draws them, values beyond counted in the end bins
+SHORT = {"Published design": "Main design",
+         "Joined record since 1860 (Barro–Ursúa, Penn World Table, World Bank)": "Joined record since 1860",
+         "Smoothed draw (each stretch spread over its neighbourhood)": "Smoothed draw",
+         "Equal weights on every stretch": "Equal weights"}
+
+
+def hl_key(h: float) -> str:
+    return "inf" if not np.isfinite(h) else f"{h:g}"
+
+
+def page_settings(P, d, given):
+    """The page's controls for a sensitivity row. analysis.sensitivity_specs gives them for the estimate, temperature
+    and contract rows; a background row's are read off its design. None where the page has no control for the row."""
+    if given is not None:
+        return given
+    if d is None:
+        return None
+    other = [f for f in ("irf", "irf_uncertainty", "scope", "future_temps", "window", "composition",
+                         "beyond", "baseline", "calib_end", "data_start") if getattr(d, f) != getattr(P, f)]
+    s = {}
+    if d.base_year != P.base_year:
+        s["from"] = int(d.base_year)
+    if d.bg_record != P.bg_record:
+        s["record"] = d.bg_record
+    if d.bg_half_life != P.bg_half_life:
+        s["halfLife"] = hl_key(d.bg_half_life)
+    if d.bg_draw != P.bg_draw:
+        s["draw"] = d.bg_draw
+    if d.bg_smooth != P.bg_smooth:
+        s["smooth"] = float(d.bg_smooth)
+    if d.h1_background != P.h1_background:
+        s["netting"] = d.h1_background == "net"
+    return None if other or not s else {"t27": "forecast", **s}
+
+
+def row_summary(sim, d, strike: float) -> dict:
+    """A design's best threshold and J, each view's chance of Yes at the strike, and its histograms (Fig. 9b)."""
+    k = A.mean_horizon(d)
+    g0, g1 = sim.null.mu + sim.m0 / k, sim.null.mu + sim.m1 / k
+    o = sim.oc()
+    y0, y1 = float(np.mean(g0 > strike)), float(np.mean(g1 > strike))
+    k0, k1 = (int(np.floor((HIST_RANGE[0] - strike) / HIST_BIN)), int(np.ceil((HIST_RANGE[1] - strike) / HIST_BIN)))
+    edges = np.round(strike + HIST_BIN * np.arange(k0, k1 + 1), 6)
+    h0, h1 = (np.histogram(np.clip(g, edges[0], edges[-1] - 1e-9), bins=edges)[0] / len(g) for g in (g0, g1))
+    return {"threshold_growth_pp": float(A.growth_equivalent(sim.null.mu, d, o.threshold)),
+            "youden_j": float(o.youden_j), "auc": float(o.auc), "sensitivity": float(o.sensitivity),
+            "false_positive": float(o.false_positive), "p_yes_no_effect_at_strike": y0, "p_yes_paper_at_strike": y1,
+            "j_at_strike": y0 - y1, "background_pp": float(sim.null.mu),
+            "median_no_effect": float(np.median(g0)), "median_paper": float(np.median(g1)),
+            "hist": {"first": float(edges[0]), "width": HIST_BIN,
+                     "h0": [round(float(v), 5) for v in h0], "h1": [round(float(v), 5) for v in h1]}}
+
+
+def history_impulses(ctx, irf_key: str) -> dict:
+    """The shocks of NOAA's whole record measured with the family's filter, and their unpredicted parts: what the paper's
+    world nets out of each drawn window (analysis.paper_effects_on_history)."""
+    d = replace(A.WINDOWS, irf=irf_key)
+    s = H.shocks(A.shock_set(ctx, d).fit, ctx.noaa.loc[:A.ANCHOR])
+    filt = ctx.filters[A.IRF_SAMPLE[irf_key]]
+    imp = filt.apply(s, [int(t) for t in s.index if t - filt.lags in s.index])
+    for x in (s.index, list(imp)):
+        if (np.diff(np.asarray(list(x), int)) != 1).any():
+            raise ValueError("history shocks have gaps")
+    return {"shockFirst": int(s.index.min()), "shock": [round(float(v), 7) for v in s.values],
+            "impFirst": int(min(imp)), "imp": [round(float(np.asarray(imp[t])), 7) for t in sorted(imp)]}
+
+
+def window_draws(written: set) -> dict:
+    """The uniforms and normals the history-drawn background takes from its generator, as GW.simulate_deviation draws
+    them with the run's seed: a window per path from the first n uniforms, single years from the first n x L, and
+    the smoothing noise after them. The browser picks the same windows from them for any record, weights or length."""
+    n, L = N_PATHS, max(END_YEARS_W) - min(FROM_YEARS)
+    U = np.random.default_rng(SEED).random(n * L)
+    uwin = put("uwin", U[:n].astype("<f8").tobytes(), written)
+    # single years: 32 bits each, and exactly where a stored value would fall on the other side of a weight boundary
+    q = np.floor(U * 2.0 ** 32).astype("<u4")
+    back = (q.astype(float) + 0.5) / 2.0 ** 32
+    exact: dict = {}       # filled by main_windows, which knows the records
+    uyears = put("uyears", q.tobytes(), written)
+    rng = np.random.default_rng(SEED)
+    rng.random(n)
+    zw = rng.standard_normal(n * L)
+    sc = scale_for(zw)
+    zwin = put("zwin", np.round(zw * sc).astype("<i2").tobytes(), written)
+    zy = {}
+    for k in range(1, L + 1):
+        r = np.random.default_rng(SEED)
+        r.random(n * k)
+        z = r.standard_normal((n, k)).ravel()
+        s2 = scale_for(z)
+        zy[str(k)] = {"file": put(f"zyears{k}", np.round(z * s2).astype("<i2").tobytes(), written), "scale": s2}
+    return {"maxLength": L, "U": U, "q": q, "back": back,
+            "meta": {"window": {"file": uwin, "type": "float64", "count": n},
+                     "years": {"file": uyears, "type": "uint32", "count": n * L, "exact": exact},
+                     "smoothWindow": {"file": zwin, "type": "int16", "count": n * L, "scale": sc},
+                     "smoothYears": zy}}
+
+
+def main_windows():
+    from bk_elnino import growth_windows as GW
+    global OUT
+    res = json.loads((ROOT / "outputs/windows/results.json").read_text())
+    res_imf = json.loads((ROOT / "outputs/results.json").read_text())     # the checks and sources, design-free
+    end = int(res["end_year"]["selected"])
+    strike = float(res["contract"]["strike_pp"])
+    D = replace(A.WINDOWS, window=(end, end))
+    ctx = A.load_context(nboot=4000, seed=123)
+    OUT = OUT_W
+    OUT.mkdir(parents=True, exist_ok=True)
+    cache: dict = {}
+    sim = lambda d, **kw: A.simulate(ctx, d, N_PATHS, SEED, D0_cache=cache, **kw)   # noqa: E731
+
+    prim = sim(D)
+    split = A.conditional_split(ctx, D, A.GT_CONDITION, N_PATHS, SEED, D0_cache=cache)
+    inp = prim.inputs
+    if list(prim.years) != YEARS:
+        raise ValueError(f"simulated years {list(prim.years)} differ from {YEARS}")
+    # the same paths carried to the scan's last end year: every input the main design draws is unchanged
+    last = sim(replace(D, window=(max(END_YEARS_W), max(END_YEARS_W))))
+    if list(last.years) != YEARS_W:
+        raise ValueError(f"simulated years {list(last.years)} differ from {YEARS_W}")
+    for k in ("idx", "T26", "T27"):
+        if not np.array_equal(np.asarray(last.inputs[k]), np.asarray(inp[k])):
+            raise ValueError(f"{k} differs between the runs to {end} and to {max(END_YEARS_W)}")
+    for t in inp["future_raw"]:
+        if not np.array_equal(last.inputs["future_raw"][t], inp["future_raw"][t]):
+            raise ValueError(f"the simulated {t} differs between the runs to {end} and to {max(END_YEARS_W)}")
+    m27 = float(ctx.T27[0])
+    fut_years = sorted(last.inputs["future_raw"])
+    fields = [("idx", inp["idx"].astype(float), 1),
+              ("z26", (np.asarray(inp["T26"]) - ctx.T26[0]) / ctx.T26[1]),
+              ("z27", (np.asarray(inp["T27"]) - ctx.T27[0]) / ctx.T27[1]),
+              ("future", np.column_stack([last.inputs["future_raw"][t] for t in fut_years])),
+              ("t27bins", np.column_stack([np.asarray(r.sim.inputs["T27"]) - m27 for r in split.itertuples()]))]
+    raw, meta = pack(fields, N_PATHS)
+    written: set = set()
+    paths_file = put("paths", raw, written)
+    back = unpack(raw, meta, N_PATHS)
+    assert np.array_equal(back["idx"].ravel().astype(int), inp["idx"]), "IRF draw index not exact"
+
+    # the background's records, weights, draws and smoothing factors
+    recs = {k: ctx.growth_records[k] for k in ("wdi", "joined")}
+    dr = window_draws(written)
+    Lmax = dr["maxLength"]
+    exact = dr["meta"]["years"]["exact"]
+    for name, rec in recs.items():
+        g, yrs = rec.growth.values, rec.growth.index.values
+        for hl in HALF_LIVES.values():
+            w = GW.recency_weights(yrs, rec.last, hl)
+            cdf = np.cumsum(w)
+            cdf /= cdf[-1]
+            a = np.searchsorted(cdf, dr["U"], side="right")
+            b = np.searchsorted(cdf, dr["back"], side="right")
+            for i in np.flatnonzero(a != b):
+                exact[str(int(i))] = float(dr["U"][i])
+    factors = {}
+    for name, rec in recs.items():
+        for hk, hl in HALF_LIVES.items():
+            for L in range(1, Lmax + 1):
+                st = GW.stretches(rec, L, hl)
+                P, w = st.growth, st.weight
+                mean = w @ P
+                C = (P - mean).T @ ((P - mean) * w[:, None])
+                ev, vec = np.linalg.eigh(C + 1e-9 * np.eye(L))
+                factors[f"{name}|{hk}|{L}"] = [[float(x) for x in row] for row in vec * np.sqrt(np.abs(ev))]
+    records = {name: {"first": rec.first, "last": rec.last, "growth": [round(float(v), 10) for v in rec.growth.values],
+                      "source": rec.source} for name, rec in recs.items()}
+    records["joined"]["spans"] = {k: [a, b if b is not None else int(recs["joined"].last)]
+                                  for k, (a, b) in GW.JOINED_SPANS.items()}
+
+    # the paper's estimates
+    irfs = []
+    for key, label, variant in IRF_MENU:
+        irf = ctx.irfs[key]
+        sc = scale_for(irf.draws)
+        q = np.round(irf.draws * sc).astype("<i2")
+        irf_file = put(f"irf_{key}", q.tobytes(), written)
+        lo, hi = irf.band(0.10)
+        irfs.append({"key": key, "label": label, "family": A.IRF_SAMPLE[key],
+                     "transitory": key.endswith("_transitory"), "theta": [float(v) for v in irf.theta],
+                     "q05": [float(v) for v in lo], "q95": [float(v) for v in hi],
+                     "draws": {"file": irf_file, "rows": int(irf.draws.shape[0]),
+                               "cols": int(irf.draws.shape[1]), "scale": sc},
+                     "note": irf.note, "shockDefinition": irf.shock_definition})
+    base = ctx.irfs["PWT_ts"]
+    nw_scale = (base.se / base.draws.std(axis=0)).tolist()
+    fams = {}
+    for fam, key in (("PWT", "PWT_ts"), ("BU", "BU_ts")):
+        fams[fam] = family(ctx, D, key) | history_impulses(ctx, key)
+
+    # the published run's figures: temperatures and shocks (Fig. 2a-b), the sensitivity rows (Fig. 9, Table 3),
+    # a known 2027 value (Fig. 5) and the windows (Fig. 7)
+    noaa = ctx.noaa.loc[:2025]
+    oni = S.read_oni(ROOT / "data/raw/oni/oni.ascii.txt")
+    djf_oni = oni[oni.season == "DJF"].set_index("year")["anom"]
+    Tp = A.temperature_levels(ctx, prim)
+    qs = (0.05, 0.10, 0.50, 0.90, 0.95)
+    temp_q = {str(t): {f"q{round(100 * q):02d}": round(float(np.quantile(Tp[t], q)), 4) for q in qs}
+              for t in sorted(Tp) if t >= D.base_year}
+    s_ev, _ = A.event_shocks(ctx, D, inp["T26"], inp["T27"])
+    shock_q = {}
+    for t in YEARS:
+        v = np.asarray(s_ev[t] if t <= 2027 else prim.future[t], float) * np.ones(N_PATHS)
+        shock_q[str(t)] = {f"q{round(100 * q):02d}": round(float(np.quantile(v, q)), 4) for q in qs}
+    authors = pd.read_csv(ROOT / "outputs/shocks.csv", index_col="year")["bk_published_pwt_shock"].dropna()
+
+    rows = []
+    side = {r.side: r.sim for r in split.itertuples()}
+    for sp in A.sensitivity_specs(D):
+        d = sp["design"] or D
+        s_ = side[sp["bin"]] if sp["bin"] else prim if d is D else sim(d)
+        rows.append({"group": sp["group"], "label": SHORT.get(sp["label"], sp["label"]),
+                     "settings": page_settings(D, sp["design"], sp["settings"]), **row_summary(s_, d, strike)})
+        print(f"  {rows[-1]['label']}: {rows[-1]['threshold_growth_pp']:.3f} J {rows[-1]['youden_j']:.3f}", flush=True)
+    t26 = round(float(ctx.T26[0]), 3)
+    grid = []
+    for t27 in np.round(np.arange(1.25, 1.801, 0.025), 3):
+        r = row_summary(sim(D, T26=t26, T27=float(t27)), D, strike)
+        grid.append({"T2027": float(t27), **{k: r[k] for k in ("threshold_growth_pp", "youden_j", "j_at_strike",
+                                                              "p_yes_no_effect_at_strike", "p_yes_paper_at_strike")}})
+    rec = recs["wdi"]
+    st = GW.stretches(rec, end - D.base_year, D.bg_half_life)
+    _, Ep = A.paper_effects_on_history(ctx, D, rec.first, rec.last)
+    windows_tab = [{"start": int(a), "end": int(b), "average": float(avg), "weight": float(w),
+                    "paper": float(Ep[0][ys - rec.first].mean())}
+                   for a, b, avg, w, ys in zip(st.years[:, 0], st.end, st.average, st.weight, st.years)]
+
+    model = {
+        "schema": 2, "design": "windows",
+        "written": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
+        "refreshedUtc": res["refreshed_utc"],
+        "n": N_PATHS, "seed": SEED, "years": YEARS_W, "anchor": A.ANCHOR, "base": D.base_year,
+        "fromYears": list(FROM_YEARS), "endYears": END_YEARS_W, "endYear": end, "hMax": I.H_MAX, "beyond": D.beyond,
+        "paths": {"file": paths_file, "fields": meta, "futureYears": fut_years, "t27center": m27,
+                  "binOrder": list(split.side)},
+        "draws": dr["meta"],
+        "background": {"records": records, "halfLives": list(HALF_LIVES), "smooth": [0.0, 0.5],
+                       "factors": factors, "anchorLevel": float(ctx.wdi.loc[A.ANCHOR])},
+        "noaa": {"first": int(noaa.index.min()), "T": [round(float(v), 4) for v in noaa.values]},
+        "forecastFilter": {"coef": [float(c) for c in ctx.forecast_filter.coef],
+                           "lags": list(ctx.forecast_filter.lags)},
+        "families": fams,
+        "temps": {"T26": {"mean": float(ctx.T26[0]), "sd": float(ctx.T26[1]), "method": ctx.prov26.method},
+                  "T27": {"mean": float(ctx.T27[0]), "sd": float(ctx.T27[1]), "method": ctx.prov27.method},
+                  "gtThreshold": float(A.GT_CONDITION),
+                  "sides": [{"name": r.side, "lower": None if not np.isfinite(r.lower) else float(r.lower),
+                             "upper": None if not np.isfinite(r.upper) else float(r.upper),
+                             "probNow": float(r.prob_now)} for r in split.itertuples()],
+                  "strongElNinoYears": [int(y) for y, v in djf_oni.items() if v >= 1.5 and 1950 <= y <= 2025],
+                  "analogYears": [int(y) for y in ctx.enso_paths.analog_years]},
+        "irfs": irfs, "nwScale": nw_scale,
+        "wdi": {"growth": {str(int(t)): round(float(v), 4) for t, v in B.log_growth(ctx.wdi).loc[1991:2025].items()},
+                "levels": {str(int(t)): round(float(v), 3) for t, v in ctx.wdi.loc[:A.ANCHOR].dropna().items()},
+                "series": "World Bank WDI NY.GDP.PCAP.PP.KD (world GDP per capita, PPP, constant 2021 dollars)",
+                "lastUpdated": ctx.wdi_meta.get("lastupdated")},
+        "defaults": {"irf": "PWT_ts", "uncertainty": "boot", "share": 1.0, "record": D.bg_record,
+                     "halfLife": hl_key(D.bg_half_life), "draw": D.bg_draw, "smooth": float(D.bg_smooth),
+                     "netting": D.h1_background == "net", "from": D.base_year, "t26": "forecast", "t27": "forecast",
+                     "t26Value": None,
+                     "t27Value": None, "future": "simulate", "scope": D.scope, "endYear": end, "strike": strike},
+        "published": {
+            "contract": {"threshold_growth_equivalent_pp": float(res["contract"]["best_threshold_pp"]),
+                         "sensitivity": float(res["contract"]["sensitivity"]),
+                         "false_positive": float(res["contract"]["false_positive"]),
+                         "youden_j": float(res["contract"]["youden_j"]), "auc": float(res["contract"]["auc"]),
+                         "background_pp": float(res["contract"]["baseline_growth_pp"]), "strike": strike},
+            "plain": {"strike": strike, "p_yes_no_effect_at_strike": res["contract"]["at_strike"]["p_yes_no_effect"],
+                      "p_yes_paper_at_strike": res["contract"]["at_strike"]["p_yes_paper"],
+                      "j_at_strike": res["contract"]["at_strike"]["youden_j"]},
+            "sides": [{"side": s["side"], "prob_now": s["prob_now"], "growth_bar": s["best_threshold_pp"],
+                       "youden_j": s["youden_j_best"], "p_yes_no_effect_at_strike": s["p_yes_no_effect"],
+                       "p_yes_paper_at_strike": s["p_yes_paper"], "j_at_strike": s["youden_j"]}
+                      for s in res["gt_condition"]["sides"]],
+            "scan": [{k: r[k] for k in ("end_year", "threshold", "growth_bar", "sensitivity", "false_positive",
+                                        "youden_j")} for r in res["end_year"]["scan"]],
+            "sensitivity": {"strike": strike, "rows": rows},
+            "t27Grid": {"T2026": t26, "T2027forecast": round(m27, 3), "rows": grid},
+            "futureTemperatures": temp_q, "futureShocks": shock_q,
+            "shocks": {"authors": {str(int(t)): round(float(v), 6) for t, v in authors.items()},
+                       "events": {str(t): {"shock": round(float(np.mean(s_ev[t])), 6),
+                                           "sd": round(float({2026: ctx.T26[1], 2027: ctx.T27[1]}[t]), 6)}
+                                  for t in (2026, 2027)}},
+            "windows": {"length": end - D.base_year, "halfLife": D.bg_half_life, "rows": windows_tab}},
+        "ladder": {"strikes": [strike], "lists": "mid-January 2027", "symbol": None,
+                   "note": "the Letter's contract; the exchange's own strikes replace it when it lists"},
+        "code": {"repo": REPO, "paper": "https://doi.org/10.1093/qje/qjag011",
+                 "replication": "https://github.com/dkaenzig/micc_replication",
+                 "shocks": "https://github.com/dkaenzig/global-temperature-shocks"},
+        "checks": {"irfReplicationMaxAbsDiff": res_imf["irf_replication_max_abs_diff"],
+                   "noaaShockVsAuthors": res_imf["validation"]["noaa_p2_vs_authors_pwt_shock"],
+                   "hamiltonPrimary": res_imf["hamilton_fit_primary"]["formula"]},
+        "sources": [{"what": what, "url": res["vintages"][k]["url"], "retrieved": res["vintages"][k]["retrieved_utc"],
+                     "sha256": res["vintages"][k]["sha256"], "terms": terms}
+                    for k, what, terms in SOURCES if isinstance(res["vintages"].get(k), dict)],
+    }
+    (OUT / "model.json").write_text(json.dumps(model, separators=(",", ":")))
+    for old in OUT.glob("*.bin"):
+        if old.name not in written:
+            old.unlink()
+
+    # the run's own statistic for the designs the test replays, path by path
+    ref = {"primary_m0": prim.m0, "primary_m1": prim.m1}
+    for r in split.itertuples():
+        ref[f"{r.side}_m0"], ref[f"{r.side}_m1"] = r.sim.m0, r.sim.m1
+    cases = [("panel", dict(irf="PWT_panel")), ("bu", dict(irf="BU_ts")), ("transitory", dict(irf="PWT_ts_transitory")),
+             ("wide", dict(irf="PWT_ts_wide")), ("nw", dict(irf="PWT_ts_NWscaled")), ("point", dict(irf_uncertainty=False)),
+             ("recent", dict(scope="recent")), ("nofuture", dict(future_temps="none")),
+             ("end2029", dict(window=(2029, 2029))), ("end2035", dict(window=(2035, 2035))),
+             ("joined", dict(bg_record="joined")), ("hl10", dict(bg_half_life=10.0)),
+             ("hlinf", dict(bg_half_life=float("inf"))), ("years", dict(bg_draw="years")),
+             ("smooth", dict(bg_smooth=0.5)), ("years_smooth", dict(bg_draw="years", bg_smooth=0.5)),
+             ("joined_smooth_end2033", dict(bg_record="joined", bg_smooth=0.5, window=(2033, 2033))),
+             ("raw", dict(h1_background="raw")), ("bu_years", dict(irf="BU_ts", bg_draw="years", bg_record="joined")),
+             ("end2036", dict(window=(2036, 2036))), ("from2027", dict(base_year=2027)),
+             ("from2027_end2028", dict(base_year=2027, window=(2028, 2028))),
+             ("from2027_years_smooth", dict(base_year=2027, bg_draw="years", bg_smooth=0.5)),
+             ("years_smooth_end2037", dict(bg_draw="years", bg_smooth=0.5, window=(2037, 2037)))]
+    ref["end2037_m0"], ref["end2037_m1"] = last.m0, last.m1
+    for key, kw in cases:
+        s_ = sim(replace(D, **kw))
+        ref[f"{key}_m0"], ref[f"{key}_m1"] = s_.m0, s_.m1
+    FIXTURE_W.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(FIXTURE_W, **{k: np.asarray(v, np.float64) for k, v in ref.items()})
+    size = sum(p.stat().st_size for p in OUT.iterdir() if p.is_file())
+    print(f"wrote {OUT} ({size / 1e6:.1f} MB): {len(irfs)} estimates, {N_PATHS} paths, end year {end}, strike {strike}; "
+          f"{len(exact)} single-year uniforms stored exactly")
+
+
 if __name__ == "__main__":
-    main()
+    main_windows() if "--windows" in sys.argv[1:] else main()

@@ -21,8 +21,14 @@ Later the same day every figure and table moved into the text, numbered in readi
 figures by a phrase of each legend (DRAWINGS), so they follow the figures whatever their numbers.
 
     python3 -I build_site_article.py draft.docx     # or set ELNINO_DRAFT to the draft's path
+    python3 -I build_site_article.py --windows draft.docx
 
 Writes site_tab/data/elnino/article.json, or for the Letter letter.json and letter/<hash>.png.
+The Letter revised on 14 Dec 2026 (background growth drawn from the World Bank's record, nine figures in a
+new order, analysis.WINDOWS) has legends of its own. --windows reads it with its own phrases (DRAWINGS_W,
+ROLES_W) into that design's bundle (site_tab/data/elnino_windows/, from build_site_data.py --windows), which the
+page reads from data/snapshots/elnino/windows/ since it moved to that design in December 2026. Without --windows
+the script reads a Letter from before into the IMF design's bundle.
 The Letter is read with pandoc, which turns Word's equations into TeX for the page's KaTeX.
 """
 from __future__ import annotations
@@ -182,6 +188,13 @@ DRAWINGS = (("main", "indexed to 2026 = 100"), ("timeline", "the contracts resol
             ("distributions", "Simulated average growth"), ("known2027", "known 2027 value"),
             ("sensitivity", "under the published design and"))
 ROLES = (("terms", "Proposed terms"), ("sensitivity", "sensitivity rows"))
+# the Letter of 14 Dec 2026: Fig. 2 is the contract's figure, with the ladder beside its last row
+DRAWINGS_W = (("response", "response of world GDP per capita to a 1 °C global temperature shock"),
+              ("main", "chance of “Yes” at every strike"), ("endYear", "last year of the growth period"),
+              ("temperature", "began during a strong El Niño"), ("known2027", "known 2027 value"),
+              ("afterElNino", "simulated years after 2027"), ("windows", "five-year windows of the World Bank’s record"),
+              ("separation", "receiver operating characteristic"), ("sensitivity", "under the main design and"))
+ROLES_W = (("terms", "Contract terms"), ("endYears", "Separation by end year"), ("sensitivity", "rows behind Fig. 9"))
 CITE = re.compile(r"^[\d\s,–-]+$")
 EQNO = re.compile(r"\\quad\s*\\quad\s*\((\d+)\)\s*[.,]?\s*$")
 
@@ -362,7 +375,8 @@ def match_drawings(out: dict):
     A draft that still has Extended Data is older than the phrases, and the page goes by its figures' ids."""
     if any(k.startswith("ed") for k in out["figures"]):
         return
-    for items, phrases, field in ((out["figures"], DRAWINGS, "draw"), (out["tables"], ROLES, "role")):
+    for items, phrases, field in ((out["figures"], DRAWINGS_W if WINDOWS else DRAWINGS, "draw"),
+                                  (out["tables"], ROLES_W if WINDOWS else ROLES, "role")):
         for key, phrase in phrases:
             hits = [k for k, f in items.items() if phrase in runs_text(f["legend"])]
             if len(hits) != 1:
@@ -426,8 +440,17 @@ def convert_letter(path: Path, media_dir: Path) -> dict:
     return out
 
 
+WINDOWS = False
+
+
 def main():
-    src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ.get("ELNINO_DRAFT", ""))
+    global OUT, OUT_LETTER, WINDOWS
+    args = [a for a in sys.argv[1:] if a != "--windows"]
+    if len(args) != len(sys.argv[1:]):
+        WINDOWS = True
+        OUT = ROOT / "site_tab" / "data" / "elnino_windows" / "article.json"
+        OUT_LETTER = OUT.with_name("letter.json")
+    src = Path(args[0]) if args else Path(os.environ.get("ELNINO_DRAFT", ""))
     if not src.is_file():
         sys.exit("give the draft's path, or set ELNINO_DRAFT")
     mtime = datetime.fromtimestamp(src.stat().st_mtime, tz=timezone.utc).isoformat(timespec="seconds")

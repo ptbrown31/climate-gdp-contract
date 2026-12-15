@@ -5,7 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const M = require('../site_tab/js/elnino-model.js');
 
-const base = path.join(__dirname, '..', 'site_tab', 'data', 'elnino');
+// the bundle: the IMF design's, or another (the history-drawn design's) named by SITE_MODEL_BASE
+const base = process.env.SITE_MODEL_BASE || path.join(__dirname, '..', 'site_tab', 'data', 'elnino');
 const io = {
   json: f => Promise.resolve(JSON.parse(fs.readFileSync(f, 'utf8'))),
   bin: f => { const b = fs.readFileSync(f); return Promise.resolve(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); },

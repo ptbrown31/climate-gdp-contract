@@ -14,6 +14,7 @@ import pandas as pd
 
 from . import baseline as B
 from . import future_temps as FT
+from . import growth_windows as GW
 from . import hamilton as H
 from . import imf_baseline as IB
 from . import irf as I
@@ -57,7 +58,15 @@ class Design:
     param_uncertainty: bool = True
     drift_sd_extra: float = 0.0            # structural drift uncertainty, pp/yr (frozen baseline only)
     baseline: str = "imf"                  # decided 30 Oct 2026: IMF WEO projection (imf) | frozen 2000-2019 drift (frozen)
-    h1_background: str = "net"             # paper's world: IMF misses net of the paper's implied temperature part (net) | raw
+                                           # | weighted historical stretches (windows; chosen 14 Dec 2026, WINDOWS below)
+    h1_background: str = "net"             # paper's world: the background net of the part the paper's estimates give
+                                           # past temperature shocks (net) | raw. Nets the IMF misses or the drawn stretches
+    # background drawn from history (baseline="windows"): record, recency half-life, draw and smoothing
+    bg_record: str = "wdi"                 # wdi: World Bank PPP growth 1991-2025 (chosen 14 Dec 2026) | joined: 1860-2025
+    bg_half_life: float = 20.0             # weights halve every 20 years back from 2025
+    bg_draw: str = "window"                # window: whole stretches of the statistic's length | years: years pulled singly
+    bg_smooth: float = 0.0                 # 0: the stretches as observed (Patrick, 14 Dec 2026); 0.5: the smoothed
+                                           # bootstrap the IMF misses had (an alternative)
     future_temps: str = "simulate"         # decided 30 Oct 2026: simulate post-2027 shocks (simulate) | none
     # contract statistic: M = 100*[log y_end - log y_base] minus baseline growth over the same years
     base_year: int = 2026                  # decided 30 Oct 2026: growth from the 2026 level. Contracts list right
@@ -73,6 +82,35 @@ PRIMARY = Design(note="PWT time-series IRF (paper Fig. III) with bootstrap uncer
                       "(average miss kept); in the paper's world the background is net of the part of those "
                       "misses the paper's estimates attribute to temperature shocks; statistic = per-capita "
                       "growth from 2026 to the end year minus IMF baseline growth over the same years.")
+
+# The background Patrick chose on 14 Dec 2026: World Bank PPP growth 1991-2025 drawn as whole stretches of the
+# statistic's length as observed, weights halving every 20 years back from 2025, netted in the paper's world of the
+# effect the paper's estimates give the shocks behind each stretch. run_windows.py runs it. The Letter and the page use
+# it since December 2026; PRIMARY stays the IMF design, which run_analysis.py, MEMO.md and the listing terms keep until
+# the terms freeze in January 2027.
+WINDOWS = replace(PRIMARY, note="PWT time-series IRF (paper Fig. III) with bootstrap uncertainty; NOAA h=2 p=2 shocks, "
+                                "filter fitted on the paper's window (data 1950-2022); innovation composition; all "
+                                "shocks with post-2025 effects plus simulated post-2027 shocks; no-effect growth = a "
+                                "whole stretch of World Bank PPP growth (1991-2025) of the statistic's length as "
+                                "observed, weights halving every 20 years back from 2025; in the paper's world each "
+                                "stretch is net of the growth effect the path's response draw gives the shocks behind "
+                                "it; statistic = per-capita growth from 2026 to the end year.",
+                  baseline="windows")
+
+
+def background_alternatives(P: Design) -> list[tuple[str, Design]]:
+    """The background's alternatives for the Letter's section on it (the history-drawn design). The IMF projection
+    is not among them: the Letter drops the IMF altogether (Patrick, 14 Dec 2026)."""
+    return [
+        ("Joined record since 1860 (Barro–Ursúa, Penn World Table, World Bank)", replace(P, bg_record="joined")),
+        ("Weights halve every 10 years", replace(P, bg_half_life=10.0)),
+        ("Weights halve every 30 years", replace(P, bg_half_life=30.0)),
+        ("Equal weights on every stretch", replace(P, bg_half_life=float("inf"))),
+        ("Years pulled singly", replace(P, bg_draw="years")),
+        ("Smoothed draw (each stretch spread over its neighbourhood)", replace(P, bg_smooth=0.5)),
+        ("No netting in the paper’s world", replace(P, h1_background="raw")),
+    ]
+
 
 # End year of the growth period. Rule (decided 30 Oct 2026): the end year in SCAN_END_YEARS with
 # the highest Youden J between the two hypotheses, to two decimals, ties to the earlier year.
@@ -122,6 +160,7 @@ class Context:
     djf: pd.Series | None = None             # winter (DJF) RONI
     forecast_filter: H.HamiltonFit | None = None  # filter on all data through 2025: temperature forecasts and the
                                                   # simulated post-2027 shocks are expressed relative to it
+    growth_records: dict = field(default_factory=dict)   # GW.GrowthRecord by name, for baseline="windows"
 
 
 def read_roni(path: Path) -> pd.DataFrame:
@@ -183,10 +222,12 @@ def load_context(nboot: int = 4000, seed: int = 123, refresh: bool = False,
     enso_paths = FT.fit(djf_all, primary.shocks, enso)
     vint["imf_baseline"] = imf.vintage
     vint["imf_errors"] = imf_errors.source
+    records = {"wdi": GW.wdi_record(wdi), "joined": GW.joined_record(wdi, BK)}
+    vint["growth_records"] = {k: r.source for k, r in records.items()}
     return Context(gis, mon, noaa, noaa_mon, berk, oni, roni, wdi, meta, usd, irfs, filters, prov26, prov27, enso,
                    (prov26.mean, prov26.sd), (prov27.mean, prov27.sd), (float(m27), sd27), roni_djf_2027,
                    bool(djf27_obs), offset, vint, imf=imf, imf_errors=imf_errors, enso_paths=enso_paths, djf=djf_all,
-                   forecast_filter=primary.fit)
+                   forecast_filter=primary.fit, growth_records=records)
 
 
 def _git_head(path: Path) -> str | None:
@@ -289,6 +330,29 @@ def paper_effects_on_imf_windows(ctx: Context, d: Design) -> np.ndarray:
     return _PAST[key]
 
 
+_HIST: dict = {}
+
+
+def paper_effects_on_history(ctx: Context, d: Design, first: int, last: int) -> tuple[np.ndarray, np.ndarray]:
+    """Growth effects in each calendar year ``first``..``last`` that the paper's estimates give the temperature
+    shocks observed by then: (draws, years) for every draw of the design's response, and (1, years) for its point
+    estimate. The shocks are the design's filter applied to NOAA's whole record (identical to the design's shocks
+    where both exist), so a growth record that starts before 1953 is netted with the same shock definition."""
+    key = (d.irf, d.calib_end, d.data_start, d.convention, d.composition, d.beyond, first, last)
+    if key not in _HIST:
+        s = H.shocks(shock_set(ctx, d).fit, ctx.noaa.loc[:ANCHOR])
+        filt = ctx.filters[IRF_SAMPLE[d.irf]]
+        raw = d.irf.endswith("_transitory") or d.composition == "raw"
+        imp = {int(t): float(v) for t, v in s.items()} if raw else \
+            filt.apply(s, [int(t) for t in s.index if t - filt.lags in s.index])
+        imp = {t: v for t, v in imp.items() if t <= last}
+        yrs = list(range(first - 1, last + 1))
+        irf = ctx.irfs[d.irf]
+        _HIST[key] = tuple(np.diff(I.effect_path(th, imp, yrs, beyond=d.beyond), axis=1)
+                           for th in (irf.draws, irf.theta))
+    return _HIST[key]
+
+
 def paper_drag_by_lead(ctx: Context, d: Design) -> np.ndarray:
     """Mean of :func:`paper_effects_on_imf_windows` by lead. Under H1 the IMF's past misses are
     background plus these effects; the paper's world keeps the background only, because its own
@@ -336,6 +400,12 @@ def null_deviations(ctx: Context, d: Design, years, n: int, seed: int):
         D0 = IB.simulate_deviation(ctx.imf_errors, years, n, np.random.default_rng(seed), last_observed=ANCHOR)
         return D0, ImfNull(ctx.imf.window_mean(d.base_year, d.window[1]), ctx.imf, ctx.imf_errors, ANCHOR,
                            float(100 * np.log(ctx.wdi.loc[ANCHOR])))
+    if d.baseline == "windows":
+        if d.bg_record not in ctx.growth_records or d.bg_draw not in GW.DRAWS:
+            raise ValueError((d.bg_record, d.bg_draw))
+        return GW.simulate_deviation(ctx.growth_records[d.bg_record], d.window[1] - d.base_year, d.base_year + 1,
+                                     years, n, np.random.default_rng(seed), d.bg_half_life, d.bg_draw, d.bg_smooth,
+                                     ANCHOR, float(100 * np.log(ctx.wdi.loc[ANCHOR])))
     if d.baseline != "frozen":
         raise ValueError(d.baseline)
     null = B.fit_null(ctx.wdi, d.calib, d.exclude, anchor_year=ANCHOR)
@@ -352,7 +422,7 @@ def simulate(ctx: Context, d: Design, n: int = 50_000, seed: int = 20261017, T26
     temperature draws across designs, so differences between designs are not MC noise."""
     years = np.arange(ANCHOR + 1, max(2035, d.window[1]) + 1)
     key = (d.baseline, d.base_year, d.window, d.calib, d.exclude, d.null_method, d.param_uncertainty,
-           d.drift_sd_extra, len(years), n, seed)
+           d.drift_sd_extra, d.bg_record, d.bg_half_life, d.bg_draw, d.bg_smooth, len(years), n, seed)
     if D0_cache is not None and key in D0_cache:
         D0, null = D0_cache[key]
     else:
@@ -382,11 +452,20 @@ def simulate(ctx: Context, d: Design, n: int = 50_000, seed: int = 20261017, T26
     if eff.shape[0] == 1:
         eff = np.repeat(eff, n, axis=0)
     D1 = D0 + eff
+    if d.h1_background not in ("net", "raw"):
+        raise ValueError(d.h1_background)
     if d.baseline == "imf" and d.h1_background == "net":
         drag = paper_drag_by_lead(ctx, d)
         D1 = D1 - np.cumsum(drag[np.minimum(years - ANCHOR, len(drag)) - 1])[None, :]
-    elif d.h1_background not in ("net", "raw"):
-        raise ValueError(d.h1_background)
+    elif d.baseline == "windows" and d.h1_background == "net":
+        # each path's stretch, net of the effect the path's own response draw gives the shocks behind it
+        rec = null.record
+        E_draws, E_point = paper_effects_on_history(ctx, d, rec.first, rec.last)
+        cols = null.picks - rec.first
+        net = E_draws[idx[:, None], cols] if d.irf_uncertainty else E_point[0][cols]
+        full = np.zeros_like(D1)
+        full[:, null.columns(years)] = net
+        D1 = D1 - np.cumsum(full, axis=1)
     m0 = statistic(D0, years, d.window, d.base_year)
     m1 = statistic(D1, years, d.window, d.base_year)
     return SimResult(d, years, null, D0, D1, eff, m0, m1, future,
@@ -422,7 +501,7 @@ def growth_equivalent(mu: float, d: Design, c: float) -> float:
 
 
 def stat_label(d: Design) -> str:
-    ref = "IMF baseline" if d.baseline == "imf" else "frozen drift"
+    ref = {"imf": "IMF baseline", "windows": "the weighted historical mean"}.get(d.baseline, "frozen drift")
     if d.window[0] == d.window[1]:
         return f"M = per-capita growth {d.base_year}-{d.window[1]} minus {ref} (%)"
     return f"M = mean {d.window[0]}-{d.window[1]} deviation from {ref}, vs {d.base_year} (%)"
@@ -532,9 +611,10 @@ def sensitivity_specs(P: Design) -> list[dict]:
         row(est, "Central estimate, no uncertainty", replace(P, irf_uncertainty=False), {"uncertainty": "point"}),
         row(est, "Newey–West widths", replace(P, irf="PWT_ts_NWscaled"), {"uncertainty": "nw"}),
         row(est, "Uncertainty widened by half", replace(P, irf="PWT_ts_wide"), {"uncertainty": "wide"}),
-        row(bg, "IMF misses not netted in the paper’s world", replace(P, h1_background="raw"), {"netting": False}),
-        *[row(bg, f"Trend from {s}", trend_design(P, s), {"baseline": "frozen", "trendStart": s})
-          for s in (1991, 2000, 2005)],
+        *([row(bg, label, d) for label, d in background_alternatives(P)] if P.baseline == "windows" else
+          [row(bg, "IMF misses not netted in the paper’s world", replace(P, h1_background="raw"), {"netting": False}),
+           *[row(bg, f"Trend from {s}", trend_design(P, s), {"baseline": "frozen", "trendStart": s})
+             for s in (1991, 2000, 2005)]]),
         # the two sides of the conditional contract's GT threshold (the three 2027 ranges until 30 Nov 2026)
         row(tp, f"2027 above {GT_CONDITION:.2f} °C (the conditional contract)", bin="above",
             settings={"t27": "bin:above"}),

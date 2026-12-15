@@ -21,7 +21,13 @@ pytestmark = pytest.mark.skipif(not LETTER.is_file(), reason="set ELNINO_LETTER 
 
 @pytest.fixture(scope="module")
 def L(tmp_path_factory):
-    return SA.convert_letter(LETTER, tmp_path_factory.mktemp("letter"))
+    # since 14 Dec 2026 the Drive Letter is the revised one, whose legends the history-drawn design's phrases match
+    # (build_site_article.py --windows); ELNINO_LETTER_DESIGN=imf reads a draft from before
+    old, SA.WINDOWS = SA.WINDOWS, os.environ.get("ELNINO_LETTER_DESIGN", "windows") != "imf"
+    try:
+        return SA.convert_letter(LETTER, tmp_path_factory.mktemp("letter"))
+    finally:
+        SA.WINDOWS = old
 
 
 def block_runs(b, L):
@@ -124,7 +130,12 @@ def test_the_text_cites_every_figure_in_order(L):
     assert first == list(range(1, len(L["figures"]) + 1)), first
 
 
+SITE = "https://weather.weatherclimatehumansystems.org/"
+
+
 def test_only_the_citations_point_to_sources(L):
+    # the links in the text went on 6 Nov 2026 in favour of numbered citations; a link to the site's own pages stays
+    # (since 14 Dec the draft links "incredibly accurate" to the site's accuracy page)
     for b in blocks(L):
         for runs in block_runs(b, L):
-            assert not any(r.get("href") for r in runs), SA.runs_text(runs)[:60]
+            assert not any(r.get("href") and not r["href"].startswith(SITE) for r in runs), SA.runs_text(runs)[:60]

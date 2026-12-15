@@ -1,0 +1,27 @@
+group,label,baseline_growth_pp,no_effect_median,no_effect_q10,no_effect_q90,paper_median,best_threshold_pp,youden_j,auc,p_yes_no_effect_at_strike,p_no_no_effect_at_strike,p_yes_paper_at_strike,p_no_paper_at_strike,youden_j_at_strike
+Published,Published design,2.0406,2.0245,1.4399,3.0516,0.9274,1.5669,0.7260,0.8969,0.8670,0.1330,0.1610,0.8390,0.7060
+The paper’s estimate,"Country panel, every country weighted equally (Fig. IV)",2.0406,2.0245,1.4399,3.0516,0.8566,1.5660,0.7286,0.9023,0.8670,0.1330,0.1585,0.8415,0.7085
+The paper’s estimate,"Country panel, weighted by GDP (App. Fig. B.10)",2.0406,2.0245,1.4399,3.0516,1.1801,1.6514,0.6319,0.8441,0.8670,0.1330,0.2601,0.7399,0.6069
+The paper’s estimate,Re-estimated with NOAA temperature,2.0406,2.0245,1.4399,3.0516,0.9322,1.5672,0.7188,0.8931,0.8670,0.1330,0.1677,0.8323,0.6993
+The paper’s estimate,Re-estimated on World Bank GDP at market exchange rates,2.0406,2.0245,1.4399,3.0516,0.8103,1.5644,0.7821,0.9268,0.8670,0.1330,0.1057,0.8943,0.7612
+The paper’s estimate,"Barro–Ursúa data from 1860, time series",2.0406,2.0245,1.4399,3.0516,1.4178,1.6506,0.4767,0.7347,0.8670,0.1330,0.4144,0.5856,0.4525
+The paper’s estimate,Barro–Ursúa country panel,2.0406,2.0245,1.4399,3.0516,1.3769,1.6477,0.4748,0.7170,0.8670,0.1330,0.4107,0.5893,0.4563
+The paper’s estimate,Transitory part of each shock only (App. B.4),2.0406,2.0245,1.4399,3.0516,1.4895,1.6514,0.4545,0.7335,0.8670,0.1330,0.4403,0.5597,0.4267
+The paper’s estimate,"Central estimate, no uncertainty",2.0406,2.0245,1.4399,3.0516,0.9021,1.6480,0.7659,0.9241,0.8670,0.1330,0.1200,0.8800,0.7470
+The paper’s estimate,Newey–West widths,2.0406,2.0245,1.4399,3.0516,0.9284,1.5664,0.7059,0.8854,0.8670,0.1330,0.1811,0.8189,0.6859
+The paper’s estimate,Uncertainty widened by half,2.0406,2.0245,1.4399,3.0516,0.9330,1.5638,0.6835,0.8694,0.8670,0.1330,0.2039,0.7961,0.6631
+Background growth,"Joined record since 1860 (Barro–Ursúa, Penn World Table, World Bank)",1.9505,2.0245,0.7692,3.0669,0.7805,1.5643,0.6266,0.8449,0.7746,0.2254,0.1645,0.8355,0.6101
+Background growth,Weights halve every 10 years,2.0516,2.0245,1.5678,3.0516,0.9760,1.6485,0.7364,0.9004,0.8835,0.1165,0.1648,0.8352,0.7187
+Background growth,Weights halve every 30 years,2.0330,2.0245,1.4399,3.0516,0.9054,1.5643,0.7214,0.8962,0.8564,0.1436,0.1550,0.8450,0.7014
+Background growth,Equal weights on every stretch,2.0100,2.0245,1.4399,2.9059,0.8591,1.5641,0.7044,0.8906,0.8385,0.1615,0.1531,0.8469,0.6854
+Background growth,Years pulled singly,2.0048,2.1316,0.9543,2.9224,0.7910,1.5712,0.5503,0.8518,0.7279,0.2721,0.1780,0.8220,0.5499
+Background growth,Smoothed draw (each stretch spread over its neighbourhood),2.0406,2.0183,1.3545,2.8512,0.9200,1.5248,0.6440,0.8915,0.8075,0.1925,0.1704,0.8296,0.6372
+Background growth,No netting in the paper’s world,2.0406,2.0245,1.4399,3.0516,0.6272,1.5621,0.7874,0.9264,0.8670,0.1330,0.1041,0.8959,0.7629
+Temperatures,2027 above 1.45 °C (the conditional contract),2.0406,2.0245,1.4399,3.0516,0.8404,1.5638,0.7576,0.9133,0.8670,0.1330,0.1306,0.8694,0.7363
+Temperatures,2027 at or below 1.45 °C,2.0406,2.0245,1.4399,3.0516,1.1121,1.6512,0.6622,0.8621,0.8670,0.1330,0.2276,0.7724,0.6393
+Temperatures,No shocks after 2027,2.0406,2.0245,1.4399,3.0516,0.9424,1.5656,0.7317,0.9000,0.8670,0.1330,0.1553,0.8447,0.7117
+Temperatures,Shocks of 2023–27 only,2.0406,2.0245,1.4399,3.0516,1.0440,1.6500,0.6811,0.8723,0.8670,0.1330,0.2075,0.7925,0.6594
+Temperatures,Shocks of 2026–27 only,2.0406,2.0245,1.4399,3.0516,1.5412,1.6519,0.4280,0.7208,0.8670,0.1330,0.4687,0.5313,0.3983
+The contract,Growth from 2027,2.0375,2.0380,1.4991,3.2138,0.9498,1.4959,0.6556,0.8494,0.7508,0.2492,0.2098,0.7902,0.5410
+The contract,End year 2030,2.0375,2.0380,1.4991,3.2138,0.7880,1.4956,0.7115,0.8817,0.7508,0.2492,0.1597,0.8403,0.5911
+The contract,End year 2032,2.0128,1.9467,1.3642,2.5186,1.1806,1.7328,0.6755,0.8671,0.8966,0.1034,0.2532,0.7468,0.6434

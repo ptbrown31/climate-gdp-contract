@@ -23,7 +23,19 @@
                             around it times the spread
      the paper, M1          M0 + share * (effect - the paper's part of the IMF's past misses)
    The contract resolves Yes when average growth from 2026 to the end year beats the strike:
-     mu + M / k > strike, k = end year - 2026, mu the IMF's average projected growth. */
+     mu + M / k > strike, k = end year - 2026, mu the IMF's average projected growth.
+
+   The Letter's design since 14 Dec 2026 (model.json's design "windows", analysis.WINDOWS) draws the
+   no-effect growth from history instead (growth_windows.simulate_deviation):
+     no effect, M0          one whole window of L = end year - 2026 years of the World Bank's growth
+                            record per path, picked with weights that halve every half-life back from
+                            2025 by the run's own uniform; the window's growth less the weighted mean
+                            mu, summed over its years. Single years instead pull each year on its own,
+                            and smoothing shrinks the pick toward the mean and adds the run's normals
+                            through the windows' weighted covariance
+     the paper, M1          M0 + share * (effect - the growth effect the path's estimate gives the
+                            shocks behind its window, analysis.paper_effects_on_history)
+   Every end year draws its own windows, so the run makes M for each end year the page offers. */
 (function (root) {
   'use strict';
 
@@ -50,6 +62,7 @@
     const meta = await getJSON(url('model.json'));
     const model = new Model(meta, url, getBin);
     model.paths = views(await getBin(url(meta.paths.file)), meta.paths.fields, meta.n);
+    if (meta.design === 'windows') model.draws.window = new Float64Array(await getBin(url(meta.draws.window.file)));
     await model.ensure(meta.defaults);
     return model;
   }
@@ -61,6 +74,7 @@
     this._getBin = getBin;
     this.irfTables = {};
     this.trendPaths = {};                           // the trend baseline's paths, by file
+    this.draws = {};                                // the history-drawn background's uniforms and normals
     this.n = meta.n;
     this.irfByKey = {};
     meta.irfs.forEach(e => { this.irfByKey[e.key] = e; });
@@ -77,10 +91,41 @@
       const tm = this.trendMeta(S);
       if (!this.trendPaths[tm.file]) this.trendPaths[tm.file] = views(await this._getBin(this._url(tm.file)), tm.fields, this.n);
     }
+    for (const f of this.drawFiles(S)) {
+      if (this.draws[f.key]) continue;
+      const buf = await this._getBin(this._url(f.file));
+      this.draws[f.key] = f.type === 'uint32' ? new Uint32Array(buf) : { data: new Int16Array(buf), scale: f.scale };
+    }
   };
 
   Model.prototype.ready = function (S) {
-    return !!this.irfTables[S.irf] && (S.baseline !== 'frozen' || !!this.trendPaths[this.trendMeta(S).file]);
+    return !!this.irfTables[S.irf] && (S.baseline !== 'frozen' || !!this.trendPaths[this.trendMeta(S).file])
+      && this.drawFiles(S).every(f => !!this.draws[f.key]);
+  };
+
+  // the first year of the growth period: the contract's (2026), or a later one the history-drawn design offers
+  Model.prototype.baseOf = function (S) {
+    return this.meta.design === 'windows' && S && S.from != null ? +S.from : this.meta.base;
+  };
+
+  // the files a history-drawn setting needs beyond the window draws loaded at the start: single years' uniforms,
+  // and the smoothing normals (for single years, one file per length, since they follow n x L uniforms)
+  Model.prototype.drawFiles = function (S) {
+    const d = this.meta.draws;
+    if (this.meta.design !== 'windows') return [];
+    const out = [];
+    const smooth = +S.smooth > 0, years = S.draw === 'years';
+    if (years) out.push({ key: 'years', file: d.years.file, type: 'uint32' });
+    if (smooth && !years) out.push({ key: 'smoothWindow', file: d.smoothWindow.file, scale: d.smoothWindow.scale });
+    if (smooth && years) {
+      const base = this.baseOf(S), Ls = new Set(this.meta.endYears.concat([S.endYear]).filter(E => E > base).map(E => E - base));
+      Ls.forEach(L => {
+        const f = d.smoothYears[String(L)];
+        if (!f) throw new Error('no smoothing draws for a ' + L + '-year growth period');
+        out.push({ key: 'smoothYears' + L, file: f.file, scale: f.scale });
+      });
+    }
+    return out;
   };
 
   // the trend baseline for the setting's first year of the average: its paths file, average and mean
@@ -142,10 +187,10 @@
     const e = this.irfByKey[S.irf];
     const fam = meta.families[e.family];
     const ff = meta.forecastFilter;
-    const years = meta.years;                       // 2026..2035
+    const years = meta.years;                       // 2026..2035 (2026..2037, the history-drawn design)
     const Y0 = 2000;                                // index origin of the per-path shock arrays
     const NY = years[years.length - 1] - Y0 + 1;
-    const anchor = meta.anchor, base = meta.base;   // 2025, 2026
+    const anchor = meta.anchor, base = this.baseOf(S);   // 2025, 2026 (or the later first year a setting names)
     const tYears = years.filter(t => t > base);     // 2027..2035, the years measured from 2026
     const nt = tYears.length;
 
@@ -168,18 +213,21 @@
       impPast[t] = transitory ? past[t - Y0] : past[t - Y0] - predInnov(innov, nl, past, t - Y0);
     });
 
+    const windows = meta.design === 'windows';
     // the paper's part of the IMF's past misses (analysis.paper_drag_by_lead), from 2026
-    const drag = e.drag, L = drag.length;
     const C = new Float64Array(nt);
-    let acc = 0;
-    for (let k = 0; k < nt; k++) { acc += drag[Math.min(tYears[k] - anchor, L) - 1]; C[k] = acc; }
+    if (!windows) {
+      const drag = e.drag, L = drag.length;
+      let acc = 0;
+      for (let k = 0; k < nt; k++) { acc += drag[Math.min(tYears[k] - anchor, L) - 1]; C[k] = acc; }
+    }
     const netOn = S.baseline === 'imf' && S.netting !== false;
 
     // no-effect paths: the baseline's mean path and each path's distance from it
-    const frozen = S.baseline === 'frozen';
+    const frozen = !windows && S.baseline === 'frozen';
     const tm = frozen ? this.trendMeta(S) : null;
-    const d0 = frozen ? this.trendPaths[tm.file].d0 : P.d0;
-    const Dbar = frozen ? tm.Dbar : meta.imf.Dbar;
+    const d0 = windows ? null : frozen ? this.trendPaths[tm.file].d0 : P.d0;
+    const Dbar = windows ? null : frozen ? tm.Dbar : meta.imf.Dbar;
     const missShare = frozen ? 1 : (S.missShare == null ? 1 : S.missShare);
     const spread = S.spread == null ? 1 : S.spread;
     const share = S.share == null ? 1 : S.share;
@@ -247,16 +295,199 @@
           if (tau <= 2027) ep += v; else ef += v;
         }
         EP[k][i] = ep; EF[k][i] = ef;
+        if (windows) continue;
         const d = d0.data[k * n + i] / d0.scale;
         const m0 = missShare * Dbar[k] + spread * (d - Dbar[k]);
         M0[k][i] = m0;
         M1[k][i] = m0 + share * (ep + ef - (netOn ? C[k] : 0));
       }
-      for (let t = 2026; t <= 2035; t++) shockMean[t - Y0] += s[t - Y0];
+      for (let t = 2026; t <= years[years.length - 1]; t++) shockMean[t - Y0] += s[t - Y0];
     }
-    for (let t = 2026; t <= 2035; t++) shockMean[t - Y0] /= n;
+    for (let t = 2026; t <= years[years.length - 1]; t++) shockMean[t - Y0] /= n;
 
-    return new Result(this, S, { tYears, M0, M1, EP, EF, shockMean, Y0 });
+    const stat = windows ? this.windowsRun(S, { tYears, M0, M1, EP, EF, TH, share }) : null;
+    return new Result(this, S, { tYears, M0, M1, EP, EF, shockMean, Y0, stat });
+  };
+
+  // ---------------------------------------------------------------- the history-drawn background
+  const HALF_LIFE = { 10: 10, 20: 20, 30: 30, inf: Infinity };
+
+  // weights that halve every hl years back from the record's last year, normalized (growth_windows.recency_weights)
+  function recencyWeights(ends, last, hl) {
+    const w = ends.map(t => Math.pow(0.5, (last - t) / hl));
+    let s = 0;
+    for (let j = 0; j < w.length; j++) s += w[j];
+    return w.map(v => v / s);
+  }
+  // numpy's choice(p=w): the cumulated weights over their last value, searched to the right of the uniform
+  function cdfOf(w) {
+    const c = new Float64Array(w.length);
+    let acc = 0;
+    for (let j = 0; j < w.length; j++) { acc += w[j]; c[j] = acc; }
+    const top = c[c.length - 1];
+    for (let j = 0; j < c.length; j++) c[j] /= top;
+    return c;
+  }
+  function pickOf(cdf, u) {
+    let lo = 0, hi = cdf.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cdf[mid] <= u) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+
+  /* No-effect growth over a growth period of L years, path by path (growth_windows.simulate_deviation): mu, each
+     path's sum of growth less mu (m0), and with wantInc each year's. Whole windows keep the window's first year in
+     start; single years keep each year's place in picks. */
+  Model.prototype.background = function (S, L, wantInc) {
+    const meta = this.meta, rec = meta.background.records[S.record], g = rec.growth, nY = g.length, n = this.n;
+    const hl = HALF_LIFE[String(S.halfLife)];
+    if (hl == null || !rec) throw new Error('unknown background ' + S.record + ', half-life ' + S.halfLife);
+    const smooth = +S.smooth || 0, shrink = 1 / Math.sqrt(1 + smooth * smooth);
+    const m0 = new Float64Array(n), inc = wantInc ? new Float64Array(n * L) : null;
+    if (S.draw === 'years') {
+      const yrs = []; for (let j = 0; j < nY; j++) yrs.push(rec.first + j);
+      const w = recencyWeights(yrs, rec.last, hl), cdf = cdfOf(w);
+      let mean = 0, v = 0;
+      for (let j = 0; j < nY; j++) mean += w[j] * g[j];
+      for (let j = 0; j < nY; j++) v += w[j] * (g[j] - mean) * (g[j] - mean);
+      const sd = Math.sqrt(v), U = this.draws.years, exact = meta.draws.years.exact;
+      const Z = smooth > 0 ? this.draws['smoothYears' + L] : null;
+      const picks = new Int32Array(n * L);
+      for (let i = 0; i < n; i++) {
+        let s = 0;
+        for (let c = 0; c < L; c++) {
+          const q = i * L + c;
+          const x = exact[q];
+          const p = pickOf(cdf, x != null ? x : (U[q] + 0.5) / 4294967296);
+          picks[q] = p;
+          let e = shrink * (g[p] - mean);
+          if (Z) e += shrink * smooth * sd * (Z.data[q] / Z.scale);
+          s += e;
+          if (inc) inc[q] = e;
+        }
+        m0[i] = s;
+      }
+      return { mu: mean, m0, inc, picks, start: null };
+    }
+    const m = nY - L + 1, ends = [];
+    for (let j = 0; j < m; j++) ends.push(rec.first + j + L - 1);
+    const w = recencyWeights(ends, rec.last, hl), cdf = cdfOf(w);
+    const mean = new Float64Array(L);
+    for (let j = 0; j < m; j++) for (let c = 0; c < L; c++) mean[c] += w[j] * g[j + c];
+    let mu = 0;
+    for (let c = 0; c < L; c++) mu += mean[c];
+    mu /= L;
+    const U = this.draws.window;
+    const F = smooth > 0 ? meta.background.factors[S.record + '|' + S.halfLife + '|' + L] : null;
+    const Z = smooth > 0 ? this.draws.smoothWindow : null;
+    const start = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = pickOf(cdf, U[i]);
+      start[i] = p;
+      let s = 0;
+      for (let c = 0; c < L; c++) {
+        let e = mean[c] + shrink * (g[p + c] - mean[c]);
+        if (F) {
+          let x = 0;
+          for (let b = 0; b < L; b++) x += (Z.data[i * L + b] / Z.scale) * F[c][b];
+          e += shrink * smooth * x;
+        }
+        e -= mu;
+        s += e;
+        if (inc) inc[i * L + c] = e;
+      }
+      m0[i] = s;
+    }
+    return { mu, m0, inc, picks: null, start };
+  };
+
+  /* The growth effect, year by year, that each row of the estimate gives the record's years from the family's
+     shocks of NOAA's whole record (analysis.paper_effects_on_history), as prefix sums along the record:
+     out[r * (ny + 1) + k] is the sum over the record's first k years. */
+  function historyEffects(TH, fam, transitory, first, last) {
+    const vals = transitory ? fam.shock : fam.imp, f0 = transitory ? fam.shockFirst : fam.impFirst;
+    const ny = last - first + 1, H1 = TH.H1, out = new Float64Array(TH.rows * (ny + 1));
+    for (let r = 0; r < TH.rows; r++) {
+      const off = r * H1, o = r * (ny + 1);
+      let acc = 0;
+      for (let k = 0; k < ny; k++) {
+        const y = first + k;
+        let e = 0;
+        for (let hh = 0; hh < H1; hh++) {
+          const j = y - hh - f0;
+          if (j < 0) break;
+          if (j >= vals.length) continue;
+          e += vals[j] * (hh === 0 ? TH.data[off] : TH.data[off + hh] - TH.data[off + hh - 1]);
+        }
+        acc += e;
+        out[o + k + 1] = acc;
+      }
+    }
+    return out;
+  }
+
+  /* The windows of L years in the setting's record: first and last growth year, average growth, weight, and the
+     paper's mean yearly effect on the window at its central estimate, which the paper's view nets out of it
+     (analysis.paper_effects_on_history). Fig. 7 draws them. */
+  Model.prototype.windowTable = function (S, L) {
+    const meta = this.meta, rec = meta.background.records[S.record], g = rec.growth, nY = g.length;
+    const hl = HALF_LIFE[String(S.halfLife)];
+    const m = nY - L + 1, ends = [];
+    for (let j = 0; j < m; j++) ends.push(rec.first + j + L - 1);
+    const w = recencyWeights(ends, rec.last, hl);
+    const e = this.irfByKey[S.irf], fam = meta.families[e.family];
+    const TH = { rows: 1, H1: e.theta.length, data: Float64Array.from(e.theta) };
+    const CE = historyEffects(TH, fam, e.transitory, rec.first, rec.last);
+    return ends.map((end, j) => {
+      let s = 0;
+      for (let c = 0; c < L; c++) s += g[j + c];
+      return { start: rec.first + j, end, average: s / L, weight: w[j], paper: (CE[j + L] - CE[j]) / L };
+    });
+  };
+
+  /* Each end year's M under both views from its own windows, and for the setting's end year each year's M, which the
+     figures draw. Returns {E: {mu, m0, m1}}. */
+  Model.prototype.windowsRun = function (S, r) {
+    const meta = this.meta, n = this.n, rec = meta.background.records[S.record];
+    const e = this.irfByKey[S.irf], fam = meta.families[e.family];
+    const ny = rec.last - rec.first + 1;
+    const CE = historyEffects(r.TH, fam, e.transitory, rec.first, rec.last);
+    const idx = this.paths.idx.data, netOn = S.netting !== false, share = r.share;
+    const tYears = r.tYears, nt = tYears.length, E0 = S.endYear, stat = {}, base = this.baseOf(S);
+    const ends = meta.endYears.filter(E => E > base);
+    if (ends.indexOf(E0) < 0) ends.push(E0);
+    ends.forEach(E => {
+      const L = E - base, kE = tYears.indexOf(E);
+      if (kE < 0) throw new Error('end year ' + E + ' not simulated');
+      const b = this.background(S, L, E === E0);
+      if (E === E0) {
+        for (let i = 0; i < n; i++) {
+          const ro = idx[i] * (ny + 1);
+          let d0 = 0, net = 0;
+          for (let k = 0; k < nt; k++) {
+            const t = tYears[k];
+            if (t <= E0) {
+              const c = t - base - 1, p = b.start ? b.start[i] + c : b.picks[i * L + c];
+              d0 += b.inc[i * L + c];
+              net += CE[ro + p + 1] - CE[ro + p];
+            }
+            r.M0[k][i] = d0;
+            r.M1[k][i] = d0 + share * (r.EP[k][i] + r.EF[k][i] - (netOn ? net : 0));
+          }
+        }
+        stat[E] = { mu: b.mu, m0: r.M0[kE], m1: r.M1[kE], L };
+        return;
+      }
+      const m1 = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const ro = idx[i] * (ny + 1);
+        let net = 0;
+        if (b.start) net = CE[ro + b.start[i] + L] - CE[ro + b.start[i]];
+        else for (let c = 0; c < L; c++) { const p = b.picks[i * L + c]; net += CE[ro + p + 1] - CE[ro + p]; }
+        m1[i] = b.m0[i] + share * (r.EP[kE][i] + r.EF[kE][i] - (netOn ? net : 0));
+      }
+      stat[E] = { mu: b.mu, m0: b.m0, m1, L };
+    });
+    return stat;
   };
 
   function predInnov(c, nl, s, j) {
@@ -272,14 +503,17 @@
     this.tYears = r.tYears;
     this.M0 = r.M0; this.M1 = r.M1; this.EP = r.EP; this.EF = r.EF;
     this.shockMean = r.shockMean; this.Y0 = r.Y0;
+    this.stat = r.stat || null;                      // the history-drawn design: each end year's own M and mu
     this._sorted = {};
   }
 
-  Result.prototype.k = function (E) { return E - this.model.meta.base; };
+  Result.prototype.k = function (E) { return E - this.model.baseOf(this.S); };
+  Result.prototype.base = function () { return this.model.baseOf(this.S); };
 
   // the no-effect path's average projected growth from 2026 to E
   Result.prototype.mu = function (E) {
     const meta = this.model.meta;
+    if (this.stat) { if (!this.stat[E]) throw new Error('end year ' + E + ' not run'); return this.stat[E].mu; }
     if (this.S.baseline === 'frozen') return this.model.trendMeta(this.S).mu;
     let s = 0;
     for (let t = meta.base + 1; t <= E; t++) s += meta.imf.growth[String(t)];
@@ -287,6 +521,11 @@
   };
 
   Result.prototype.m = function (view, E) {
+    if (this.stat) {
+      const st = this.stat[E];
+      if (!st) throw new Error('end year ' + E + ' not run');
+      return view === 0 ? st.m0 : st.m1;
+    }
     const k = this.tYears.indexOf(E);
     if (k < 0) throw new Error('end year ' + E + ' not simulated');
     return view === 0 ? this.M0[k] : this.M1[k];
@@ -327,12 +566,24 @@
     return y;
   };
 
-  // level path quantiles from 2026 (100 x log points), for the fan chart
+  // each path's M through year t at the setting's end year: the level's distance from the no-effect mean path
+  // (for the IMF design the same as m(view, t); for the history-drawn design the setting's own windows, flat after E)
+  Result.prototype.yearM = function (view, t) {
+    const k = this.tYears.indexOf(t);
+    if (k < 0) throw new Error('year ' + t + ' not simulated');
+    return view === 0 ? this.M0[k] : this.M1[k];
+  };
+  Result.prototype.sortedYear = function (view, t) {
+    const key = 'y' + view + ':' + t;
+    if (!this._sorted[key]) this._sorted[key] = Float64Array.from(this.yearM(view, t)).sort();
+    return this._sorted[key];
+  };
+  // level path quantiles from the first year of the growth period (100 x log points), for the fan chart
   Result.prototype.levelBand = function (view, q) {
-    return this.tYears.map(t => quantile(this.sorted(view, t), q));
+    return this.tYears.map(t => quantile(this.sortedYear(view, t), q));
   };
   Result.prototype.levelMean = function (view) {
-    return this.tYears.map(t => { const m = this.m(view, t); let s = 0; for (let i = 0; i < m.length; i++) s += m[i]; return s / m.length; });
+    return this.tYears.map(t => { const m = this.yearM(view, t); let s = 0; for (let i = 0; i < m.length; i++) s += m[i]; return s / m.length; });
   };
   // the paper's mean effect from 2026 with and without the simulated years after 2027 (no netting, no share)
   Result.prototype.effectMean = function (withFuture) {

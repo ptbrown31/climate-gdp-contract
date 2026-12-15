@@ -9,13 +9,16 @@
 
    The settings live in the address (#irf=PWT_panel&share=0.5), so a scenario can be shared.
 
-   The model's files sit beside the snapshots (snapshots/elnino/). The El Niño refresh writes them
-   once a month; the pipeline never does. Once the exchange lists the contract, config.js names its
+   The model's files sit beside the snapshots, in snapshots/elnino/windows/ since the Letter's revision of
+   14 Dec 2026 and in snapshots/elnino/ before. The El Niño refresh writes them once a month; the pipeline
+   never does. Once the exchange lists the contract, config.js names its
    product (gdp_contract in config/site.json) and the ladder draws the exchange's prices through the
    market layer, with the two views' marks kept on each bar. */
 window.WXGdp = (() => {
   const { el, txt, h, $ } = WXC;
-  const BASE = (window.WX && window.WX.elninoBase) || WXD.base() + '/snapshots/elnino/';
+  // the Letter revised on 14 Dec 2026 reads its files from a folder of its own, so a reader whose browser still holds the
+  // script from before (which reads snapshots/elnino/ and cannot draw this design) keeps the page as it was until then
+  const BASE = (window.WX && window.WX.elninoBase) || WXD.base() + '/snapshots/elnino/windows/';
   const NULL = 'var(--gdp-null)', PAPER = 'var(--gdp-paper)', INK = 'var(--ink)';
   let M = null, A = null, D = null, S = null, R = null, tip = null;
   let BOOK = null;                   // the listed contract's ladder and quotes, or null while it is not listed
@@ -36,13 +39,20 @@ window.WXGdp = (() => {
   const cents = d => (d == null ? null : Math.round(d * 1000) / 10);
 
   // ---------------------------------------------------------------- settings
-  const KEYS = ['irf', 'uncertainty', 'share', 'baseline', 'trendStart', 'missShare', 'spread', 'netting', 't26',
-                't26Value', 't27', 't27Value', 'future', 'scope', 'endYear', 'strike'];
-  const NUMERIC = new Set(['share', 'trendStart', 'missShare', 'spread', 't26Value', 't27Value', 'endYear', 'strike']);
+  const KEYS = ['irf', 'uncertainty', 'share', 'baseline', 'trendStart', 'missShare', 'spread', 'record', 'halfLife', 'draw',
+                'smooth', 'netting', 't26', 't26Value', 't27', 't27Value', 'future', 'scope', 'from', 'endYear', 'strike'];
+  const NUMERIC = new Set(['share', 'trendStart', 'missShare', 'spread', 'smooth', 't26Value', 't27Value', 'from', 'endYear', 'strike']);
+  // the settings only one design has: the IMF design's baseline and 2026 controls, the history-drawn design's background
+  // (model.json's design "windows", the Letter of 14 Dec 2026) and its later first year
+  const IMF_ONLY = new Set(['baseline', 'trendStart', 'missShare', 'spread', 't26', 't26Value']);
+  const WIN_ONLY = new Set(['record', 'halfLife', 'draw', 'smooth', 'from']);
+  const isW = () => !!(M && M.meta.design === 'windows');
+  const pc = () => (isW() ? 'per capita' : 'per person');
   const same = (a, b) => (typeof a === 'number' && typeof b === 'number') ? Math.abs(a - b) < 1e-9 : a === b;
   // settings that change nothing in the current state (a set value no one is using) do not count as changes
-  const live = (k, s) => !((k === 't26Value' && s.t26 !== 'value') || (k === 't27Value' && s.t27 !== 'value')
-    || ((k === 'missShare' || k === 'netting') && s.baseline === 'frozen')
+  const live = (k, s) => !((isW() ? IMF_ONLY : WIN_ONLY).has(k)
+    || (k === 't26Value' && s.t26 !== 'value') || (k === 't27Value' && s.t27 !== 'value')
+    || (!isW() && (k === 'missShare' || k === 'netting') && s.baseline === 'frozen')
     || (k === 'trendStart' && (s.baseline !== 'frozen' || !M.meta.trend)));
   const changed = s => KEYS.filter(k => live(k, s) && !same(s[k], D[k]));
   const atArticle = s => changed(s).length === 0;
@@ -60,6 +70,16 @@ window.WXGdp = (() => {
     if (!M.irfByKey[s.irf]) s.irf = D.irf;
     if (s.uncertainty === 'nw' && s.irf !== 'PWT_ts') s.uncertainty = 'boot';
     if (M.meta.trend && !M.meta.trend.starts[String(s.trendStart)]) s.trendStart = D.trendStart;
+    if (isW()) {
+      const bg = M.meta.background;
+      if (!bg.records[s.record]) s.record = D.record;
+      if (bg.halfLives.indexOf(String(s.halfLife)) < 0) s.halfLife = D.halfLife;
+      if (s.draw !== 'window' && s.draw !== 'years') s.draw = D.draw;
+      if (!(s.smooth >= 0 && s.smooth <= 1)) s.smooth = D.smooth;
+      if ((M.meta.fromYears || []).indexOf(s.from) < 0) s.from = D.from;
+      s.t26 = D.t26;
+    }
+    if (M.meta.endYears.indexOf(s.endYear) < 0 || s.endYear <= (isW() ? s.from : M.meta.base)) s.endYear = D.endYear;
     return s;
   }
   function writeHash() {
@@ -95,6 +115,7 @@ window.WXGdp = (() => {
     syncControls();
   }
   function set(k, v, delay) {
+    if (NUMERIC.has(k) && typeof v === 'string') v = parseFloat(v);
     S[k] = v;
     if (k === 'irf' && S.uncertainty === 'nw' && v !== 'PWT_ts') S.uncertainty = 'boot';
     // a value control that appears starts from today's estimate
@@ -283,13 +304,18 @@ window.WXGdp = (() => {
         foot: m.base + ' = 100; averages of ' + M.n.toLocaleString() + ' paths, 80% ranges in brackets' };
     });
 
-    // the ladder, on the same axis: each strike sits at the level growth of exactly that much reaches by E
+    drawLadder(svg, F, { E, k, base: m.base, book, ladder, level: x => strikeLevel(x, E), strikeAt: lv => 100 * Math.log(lv / 100) / k });
+  }
+
+  // the ladder, on the main figure's level axis: each strike sits at the level growth of exactly that much reaches by E
+  function drawLadder(svg, F, o) {
+    const m = M.meta, E = o.E, k = o.k, base = o.base, book = o.book, ladder = o.ladder;
     const RL = 664, RR = 944;
     const px = p => RL + (RR - RL) * p / 100;
     // Once the exchange lists the contract, its strikes and prices replace the proposal. They are the
     // listed contract's prices, for its own period, so they are drawn only while the page's end year
     // is that period's; at another end year the listed strikes are drawn hatched, with no price.
-    const priced = !!book && E === D.endYear;
+    const priced = !!book && E === D.endYear && base === (D.from || m.base);
     svg.appendChild(txt('The market’s ladder', { x: RL, y: 16, class: 'axl', 'font-weight': 700 }));
     svg.appendChild(txt(!book ? (ladder.length > 1 ? 'Proposed strikes' : 'Proposed strike') + ', to list ' + m.ladder.lists
       : priced ? 'ForecastEx prices, ' + asofText(book.asof)
@@ -302,7 +328,7 @@ window.WXGdp = (() => {
                         { x: (RL + RR) / 2, y: F.H - F.B + 32, 'text-anchor': 'middle', class: 'axl' }));
     // behind the bars, each view's chance of Yes at every strike on the axis, as Fig. 1b's legend has it, with a
     // readout of both at the level under the pointer
-    const strikeAt = lv => 100 * Math.log(lv / 100) / k;
+    const strikeAt = o.strikeAt;
     const sx = [], xa = strikeAt(F.y0), xb = strikeAt(F.y1);
     for (let i = 0; i <= 120; i++) sx.push(xa + (xb - xa) * i / 120);
     const who1 = S.share === 1 ? 'the paper is right' : pct(S.share) + ' of the paper';
@@ -313,22 +339,22 @@ window.WXGdp = (() => {
       const yv = pt.matrixTransform(svg.getScreenCTM().inverse()).y;
       const x = strikeAt(F.y0 + (1 - (yv - F.T) / (F.H - F.T - F.B)) * (F.y1 - F.y0));
       guide.setAttribute('y1', yv); guide.setAttribute('y2', yv); guide.setAttribute('opacity', 1);
-      tip.show(e, tip.rows('More than ' + x.toFixed(2) + '% a year, ' + m.base + '–' + E,
+      tip.show(e, tip.rows('More than ' + x.toFixed(2) + '% a year, ' + base + '–' + E,
         [[sw(NULL) + 'Chance of Yes, no temperature effect', pct1(R.pYes(0, E, x))], [sw(PAPER) + 'Chance of Yes, ' + who1, pct1(R.pYes(1, E, x))]],
         'Each view’s share of ' + M.n.toLocaleString() + ' simulated paths.'));
     });
     zone.addEventListener('mouseleave', () => { guide.setAttribute('opacity', 0); tip.hide(); });
     svg.appendChild(zone);
     [[0, NULL], [1, PAPER]].forEach(([v, c]) => svg.appendChild(el('path', {
-      d: path(sx.map(x => [px(100 * R.pYes(v, E, x)), F.y(strikeLevel(x, E))])), fill: 'none', stroke: c, 'stroke-width': 2, 'pointer-events': 'none', class: 'gdp-pcurve' })));
+      d: path(sx.map(x => [px(100 * R.pYes(v, E, x)), F.y(o.level(x))])), fill: 'none', stroke: c, 'stroke-width': 2, 'pointer-events': 'none', class: 'gdp-pcurve' })));
     svg.appendChild(guide);
     const strikes = ladder.slice();
     if (!strikes.some(x => Math.abs(x - S.strike) < 1e-9)) strikes.push(S.strike);
     strikes.forEach(x => {
-      const yy = F.y(strikeLevel(x, E));
+      const yy = F.y(o.level(x));
       const mine = Math.abs(x - S.strike) < 1e-9, extra = !ladder.some(v => Math.abs(v - x) < 1e-9);
       const p0 = R.pYes(0, E, x), p1 = R.pYes(1, E, x);
-      const title = 'More than ' + x.toFixed(1) + '% a year, ' + m.base + '–' + E;
+      const title = 'More than ' + x.toFixed(1) + '% a year, ' + base + '–' + E;
       const chances = [[sw(NULL) + 'Chance of Yes, no temperature effect', pct1(p0)],
                        [sw(PAPER) + 'Chance of Yes, ' + (S.share === 1 ? 'the paper is right' : pct(S.share) + ' of the paper'), pct1(p1)]];
       const row = priced && !extra ? book.rows.find(r => Math.abs(r.strike - x) < 1e-9) : null;
@@ -416,11 +442,11 @@ window.WXGdp = (() => {
       + '<div class="ts">chance of Yes. Average growth ' + f1(g(0)) + '% a year, 80% range ' + f1(q(0, 0.1)) + ' to ' + f1(q(0, 0.9)) + '%.</div></div>'
       + '<div class="gdp-tile paper"><div class="tl">' + esc(who) + '</div><div class="tv">' + pct(p1) + '</div>'
       + '<div class="ts">chance of Yes. Average growth ' + f1(g(1)) + '% a year, 80% range ' + f1(q(1, 0.1)) + ' to ' + f1(q(1, 0.9)) + '%.</div></div>'
-      + '<div class="gdp-tile cut"><div class="tl">The cutoff that best separates the views</div><div class="tv">' + f2(y.growth) + '%</div>'
+      + '<div class="gdp-tile cut"><div class="tl">' + (isW() ? 'The best threshold' : 'The cutoff that best separates the views') + '</div><div class="tv">' + f2(y.growth) + '%</div>'
       + '<div class="ts">a year. At it the contract resolves in line with the true view ' + pct((y.sensitivity + 1 - y.falsePositive) / 2) + ' of the time on average (Youden’s J ' + y.J.toFixed(2) + ').</div></div>';
     const art = atArticle(S);
     $('#gdpQuestion').innerHTML = 'Will world GDP per capita grow by more than ' + S.strike.toFixed(1) + '% a year, on average, from '
-      + m.base + ' to ' + E + '?<span class="gdp-qnote">' + (art ? 'The article’s contract, drawn at the article’s settings.'
+      + baseYear() + ' to ' + E + '?<span class="gdp-qnote">' + (art ? 'The article’s contract, drawn at the article’s settings.'
       : 'At your settings. The article’s contract is more than ' + D.strike.toFixed(1) + '% a year from ' + m.base + ' to ' + D.endYear + '.') + '</span>';
   }
 
@@ -439,14 +465,16 @@ window.WXGdp = (() => {
     svg.appendChild(el('path', { d: path(years.map(t => [F.x(t), F.y(val(t))])), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.7 }));
     svg.appendChild(el('path', { d: path([[F.x(2025), F.y(val(2025))], [F.x(2026), F.y(t26)], [F.x(2027), F.y(t27)]]), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.2, 'stroke-dasharray': '2 3' }));
     m.temps.strongElNinoYears.forEach(t => {
-      const c = el('circle', { cx: F.x(t), cy: F.y(val(t)), r: 5.2, fill: PAPER, stroke: 'var(--panel)', 'stroke-width': 1.3 });
+      const c = el('circle', { cx: F.x(t), cy: F.y(val(t)), r: 5.2, fill: isW() ? INK : PAPER, stroke: 'var(--panel)', 'stroke-width': 1.3 });
       hover(c, () => tip.rows(String(t), [['Global temperature', minus(val(t).toFixed(2)) + ' °C'], ['Winter ONI', '1.5 or more']], 'a year that began during a strong El Niño'));
       svg.appendChild(c);
     });
-    [[2026, t26, s26, 'var(--muted)'], [2027, t27, s27, PAPER]].forEach(([t, v, sd, c]) => {
+    // the history-drawn design's Letter takes 2026 as known (the run's value), and keeps orange for the paper's view
+    const known26 = isW() && S.t26 !== 'value';
+    [[2026, t26, known26 ? 0 : s26, 'var(--muted)'], [2027, t27, s27, isW() ? 'var(--muted)' : PAPER]].forEach(([t, v, sd, c]) => {
       if (sd > 0) svg.appendChild(el('line', { x1: F.x(t), x2: F.x(t), y1: F.y(v - 1.645 * sd), y2: F.y(v + 1.645 * sd), stroke: c, 'stroke-width': 1.6 }));
-      const dot = el('circle', { cx: F.x(t), cy: F.y(v), r: 5, fill: sd > 0 ? 'var(--panel)' : c, stroke: c, 'stroke-width': 2 });
-      hover(dot, () => tip.rows(t + (sd > 0 ? ', estimate' : ', your value'), [['Global temperature', minus(v.toFixed(2)) + ' °C'],
+      const dot = el('circle', { cx: F.x(t), cy: F.y(v), r: t === 2026 && known26 ? 3.6 : 5, fill: sd > 0 ? 'var(--panel)' : c, stroke: c, 'stroke-width': 2 });
+      hover(dot, () => tip.rows(t + (sd > 0 ? ', estimate' : t === 2026 && known26 ? ', the run’s value' : ', your value'), [['Global temperature', minus(v.toFixed(2)) + ' °C'],
         sd > 0 ? ['90% range', minus((v - 1.645 * sd).toFixed(2)) + ' to ' + (v + 1.645 * sd).toFixed(2) + ' °C'] : null,
         ['Method', t === 2026 ? m.temps.T26.method : m.temps.T27.method]], 'updated monthly until NOAA publishes the annual value'));
       svg.appendChild(dot);
@@ -456,8 +484,17 @@ window.WXGdp = (() => {
     const edge = m.temps.sides.find(b => b.name === 'above').lower;
     const bx = F.x(2028.6), bw = 22;
     const lo = Math.min(t27 - 1.645 * Math.max(s27, 0.06), edge - 0.08) - 0.03, hi = Math.max(t27 + 1.645 * Math.max(s27, 0.06), edge + 0.08) + 0.03;
-    [['at_or_below', lo, edge, 'var(--muted)', [gtx() + ' °C or lower,', 'refunded at cost'], 16],
-     ['above', edge, hi, 'var(--warm)', ['Above ' + gtx() + ' °C,', 'the condition is met'], -20]].forEach(([name, a, z, col, lines, dy]) => {
+    const chance = name => (isW() ? ' (' + pct(m.temps.sides.find(b => b.name === name).probNow) + ')' : '');
+    if (isW()) {
+      [[1998, 9], [2016, 9]].forEach(([t, dy]) => svg.appendChild(txt(String(t), { x: F.x(t), y: F.y(val(t)) - dy, 'text-anchor': 'middle', class: 'ax', fill: INK })));
+      svg.appendChild(txt('2024 record', { x: F.x(2024) - 8, y: F.y(val(2024)) - 6, 'text-anchor': 'end', class: 'ax', fill: INK }));
+      const vy = F.y(-0.2);
+      [1983, 1992].forEach(t => svg.appendChild(el('line', { x1: F.x(t), y1: F.y(val(t)) + 6, x2: F.x(1987.5) + (t < 1987.5 ? -16 : 16), y2: vy - 12, stroke: 'var(--muted)', 'stroke-width': 0.8 })));
+      svg.appendChild(txt('Volcanic eruptions cooled 1983 and 1992', { x: F.x(1987.5), y: vy, 'text-anchor': 'middle', class: 'ax' }));
+      if (known26) svg.appendChild(txt('2026', { x: F.x(2026) + 7, y: F.y(t26) + 15, class: 'ax' }));
+    }
+    [['at_or_below', lo, edge, 'var(--muted)', [gtx() + ' °C or lower' + chance('at_or_below') + ',', 'refunded at cost'], 16],
+     ['above', edge, hi, 'var(--warm)', ['Above ' + gtx() + ' °C' + chance('above') + ',', isW() ? 'the conditional contract counts' : 'the condition is met'], -20]].forEach(([name, a, z, col, lines, dy]) => {
       const on = S.t27 === 'bin:' + name;
       svg.appendChild(el('rect', { x: bx, y: F.y(z), width: bw, height: F.y(a) - F.y(z), fill: col, 'fill-opacity': on ? 0.55 : 0.22, stroke: on ? INK : 'none' }));
       lines.forEach((line, k) => svg.appendChild(txt(line, { x: bx + bw + 8, y: F.y(edge) + dy + 14 * k, class: 'ax', fill: on ? INK : null, 'font-weight': on ? 700 : 400 })));
@@ -472,7 +509,7 @@ window.WXGdp = (() => {
     const H = b.theta.map((_, i) => i);
     const lo = Math.min(...b.q05, ...b.theta.map(v => v * S.share), 0) - 1.5, hi = Math.max(...b.q95, 0) + 2;
     const F = frame({ W: 960, H: 400, L: 58, R: 30, T: 22, B: 44, x0: -0.3, x1: 10.3, y0: lo, y1: hi });
-    svg.appendChild(txt('Change in world GDP per person (%) after a 1 °C global temperature shock', { x: F.L, y: 13, class: 'axl', 'font-weight': 700 }));
+    svg.appendChild(txt('Change in world GDP ' + pc() + ' (%) after a 1 °C global temperature shock', { x: F.L, y: 13, class: 'axl', 'font-weight': 700 }));
     yGrid(svg, F, ticksFor(lo, hi, 6), v => minus(String(v)));
     xTicks(svg, F, H, String);
     svg.appendChild(txt('Years after the shock', { x: (F.L + F.W - F.R) / 2, y: F.H - 6, 'text-anchor': 'middle', class: 'axl' }));
@@ -483,7 +520,7 @@ window.WXGdp = (() => {
     H.forEach(i => svg.appendChild(el('circle', { cx: F.x(i), cy: F.y(b.theta[i]), r: 3.8, fill: PAPER, stroke: 'var(--panel)', 'stroke-width': 1.2 })));
     if (S.share !== 1) svg.appendChild(el('path', { d: path(H.map(i => [F.x(i), F.y(S.share * b.theta[i])])), fill: 'none', stroke: PAPER, 'stroke-width': 1.6, 'stroke-dasharray': '5 4' }));
     let tr = 0; b.theta.forEach((v, i) => { if (v < b.theta[tr]) tr = i; });
-    svg.appendChild(txt(minus(Math.round(b.theta[tr])) + '% after ' + tr + ' years', { x: F.x(tr), y: F.y(b.theta[tr]) + 22, 'text-anchor': 'middle', class: 'lbl', fill: INK, 'font-weight': 700, 'font-size': 12.5 }));
+    svg.appendChild(txt(minus(isW() ? b.theta[tr].toFixed(1) : Math.round(b.theta[tr])) + '% after ' + tr + ' years', { x: F.x(tr), y: F.y(b.theta[tr]) + 22, 'text-anchor': 'middle', class: 'lbl', fill: INK, 'font-weight': 700, 'font-size': 12.5 }));
     svg.appendChild(txt(e.label, { x: F.W - F.R, y: F.T + 14, 'text-anchor': 'end', class: 'ax', fill: INK }));
     hoverBand(svg, F, H, i => ({ title: 'Year ' + i + ' after a 1 °C shock',
       rows: [['Central estimate', f1(b.theta[i]) + '%'], S.uncertainty !== 'point' ? ['90% range', f1(b.q05[i]) + ' to ' + f1(b.q95[i]) + '%'] : null,
@@ -544,8 +581,12 @@ window.WXGdp = (() => {
     const sim = [2027, 2028, 2029, 2030].map(t => R.shockMean[t - R.Y0]);
     // left panel
     const F = frame({ W: 450, H: 400, L: 58, R: 14, T: 40, B: 44, x0: -0.2, x1: 3.2, y0: -0.45, y1: 0.65 });
-    svg.appendChild(txt('Strong El Niños are usually followed by cooler years', { x: 10, y: 14, class: 'axl', 'font-weight': 700 }));
-    svg.appendChild(txt('Global temperature shock (°C)', { x: 10, y: 29, class: 'ax' }));
+    // the Letter of 14 Dec 2026 draws the historical average black and the simulated years dashed gray, keeping orange
+    // for the paper's view, and letters the panels
+    const W6 = isW(), cAvg = W6 ? INK : NULL, cSim = W6 ? 'var(--muted)' : PAPER, lx = W6 ? 26 : 10;
+    if (W6) { letterIn(svg, 'a', 15); svg.appendChild(txt('b', { x: 482, y: 15, 'font-size': 15, 'font-weight': 800, fill: INK })); }
+    svg.appendChild(txt('Strong El Niños are usually followed by cooler years', { x: lx, y: 14, class: 'axl', 'font-weight': 700 }));
+    svg.appendChild(txt('Global temperature shock (°C)', { x: lx, y: 29, class: 'ax' }));
     yGrid(svg, F, [-0.4, -0.2, 0, 0.2, 0.4, 0.6], v => minus(v.toFixed(1)));
     ['El Niño year', '+1', '+2', '+3'].forEach((s, j) => svg.appendChild(txt(s, { x: F.x(j), y: F.H - F.B + 16, 'text-anchor': 'middle', class: 'ax' })));
     paths.forEach((p, i) => {
@@ -553,39 +594,43 @@ window.WXGdp = (() => {
       hover(ln, () => tip.rows('After the ' + an[i] + ' El Niño', p.map((v, j) => [String(an[i] + j), minus(v.toFixed(2)) + ' °C']), 'the paper’s shock measure, NOAA temperature'));
       svg.appendChild(ln);
     });
-    svg.appendChild(el('path', { d: path(avg.map((v, j) => [F.x(j), F.y(v)])), fill: 'none', stroke: NULL, 'stroke-width': 2.4 }));
-    svg.appendChild(el('path', { d: path(sim.map((v, j) => [F.x(j), F.y(v)])), fill: 'none', stroke: PAPER, 'stroke-width': 2.2, 'stroke-dasharray': S.future === 'simulate' ? '5 3' : '1 0' }));
-    [[avg, NULL], [sim, PAPER]].forEach(([v, c]) => v.forEach((y, j) => svg.appendChild(el('circle', { cx: F.x(j), cy: F.y(y), r: 3.6, fill: c, stroke: 'var(--panel)', 'stroke-width': 1.1 }))));
+    svg.appendChild(el('path', { d: path(avg.map((v, j) => [F.x(j), F.y(v)])), fill: 'none', stroke: cAvg, 'stroke-width': 2.4 }));
+    svg.appendChild(el('path', { d: path(sim.map((v, j) => [F.x(j), F.y(v)])), fill: 'none', stroke: cSim, 'stroke-width': 2.2, 'stroke-dasharray': W6 || S.future === 'simulate' ? '5 3' : '1 0' }));
+    [[avg, cAvg], [sim, cSim]].forEach(([v, c]) => v.forEach((y, j) => svg.appendChild(el('circle', { cx: F.x(j), cy: F.y(y), r: 3.6, fill: c, stroke: 'var(--panel)', 'stroke-width': 1.1 }))));
     svg.appendChild(txt('Gray: each of the ' + an.length + ' past strong El Niños', { x: F.L + 4, y: F.T + 6, class: 'ax' }));
-    svg.appendChild(txt('Blue: their average', { x: F.L + 4, y: F.T + 20, class: 'ax', fill: NULL }));
-    svg.appendChild(txt(S.future === 'simulate' ? 'Orange: 2027 and the simulated years after it' : 'Orange: 2027, then no further shocks', { x: F.L + 4, y: F.T + 34, class: 'ax', fill: PAPER }));
+    svg.appendChild(txt(W6 ? 'Black: their average' : 'Blue: their average', { x: F.L + 4, y: F.T + 20, class: 'ax', fill: cAvg }));
+    svg.appendChild(txt(W6 ? (S.future === 'simulate' ? 'Dashed: 2027, then the simulated years’ mean' : 'Dashed: 2027, then no further shocks')
+      : S.future === 'simulate' ? 'Orange: 2027 and the simulated years after it' : 'Orange: 2027, then no further shocks', { x: F.L + 4, y: F.T + 34, class: 'ax', fill: cSim }));
     // right panel
-    const yrs = []; for (let t = m.base; t <= 2035; t++) yrs.push(t);
+    const b6 = baseYear();
+    const yrs = []; for (let t = b6; t <= 2035; t++) yrs.push(t);
     const w = [0].concat(R.effectMean(true)), wo = [0].concat(R.effectMean(false));
-    const lo = Math.min(...w, ...wo) - 0.6, hi = Math.max(...w, ...wo, 0) + 0.8;
-    const G = frame({ W: 960, H: 400, L: 548, R: 20, T: 40, B: 44, x0: m.base - 0.2, x1: 2035.2, y0: lo, y1: hi });
+    const lo = Math.min(...w.slice(0, yrs.length), ...wo.slice(0, yrs.length)) - 0.6, hi = Math.max(...w.slice(0, yrs.length), ...wo.slice(0, yrs.length), 0) + 0.8;
+    const G = frame({ W: 960, H: 400, L: 548, R: 20, T: 40, B: 44, x0: b6 - 0.2, x1: 2035.2, y0: lo, y1: hi });
     svg.appendChild(txt('The paper’s prediction, with and without the years after 2027', { x: 500, y: 14, class: 'axl', 'font-weight': 700 }));
-    svg.appendChild(txt('GDP per person against the no-effect path, % from ' + m.base, { x: 500, y: 29, class: 'ax' }));
-    svg.appendChild(el('rect', { x: G.x(m.base), y: G.T, width: G.x(E) - G.x(m.base), height: G.H - G.T - G.B, fill: 'var(--shade)' }));
-    svg.appendChild(txt('Measured ' + m.base + '–' + E, { x: G.x(m.base) + 4, y: G.T + 12, class: 'ax' }));
+    svg.appendChild(txt('GDP ' + pc() + ' against the no-effect path, % from ' + b6, { x: 500, y: 29, class: 'ax' }));
+    svg.appendChild(el('rect', { x: G.x(b6), y: G.T, width: Math.max(0, G.x(Math.min(E, 2035)) - G.x(b6)), height: G.H - G.T - G.B, fill: 'var(--shade)' }));
+    svg.appendChild(txt('Measured ' + b6 + '–' + E, { x: G.x(b6) + 4, y: G.T + 12, class: 'ax' }));
     yGrid(svg, G, ticksFor(lo, hi, 5), v => minus(String(v)), G.L, G.W - G.R);
     xTicks(svg, G, yrs.filter(t => t % 2 === 0), String);
     svg.appendChild(el('path', { d: path(yrs.map((t, i) => [G.x(t), G.y(wo[i])])), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.6, 'stroke-dasharray': '4 3' }));
     svg.appendChild(el('path', { d: path(yrs.map((t, i) => [G.x(t), G.y(w[i])])), fill: 'none', stroke: PAPER, 'stroke-width': 2.2 }));
-    const ie = E - m.base;
+    const ie = E - b6;
     [[PAPER, '', 'Plus the simulated years after the El Niño'], ['var(--muted)', '4 3', 'Shocks through 2027 only']].forEach(([c, dash, s2], i) => {
       const yy = G.T + 30 + i * 16, x0 = G.W - G.R - 210;
       svg.appendChild(el('line', { x1: x0, x2: x0 + 22, y1: yy - 4, y2: yy - 4, stroke: c, 'stroke-width': 2, 'stroke-dasharray': dash || null }));
       svg.appendChild(txt(s2, { x: x0 + 28, y: yy, class: 'ax', fill: c === PAPER ? PAPER : null }));
     });
     hoverBand(svg, G, yrs, t => {
-      const i = t - m.base;
+      const i = t - b6;
       return { title: String(t), rows: [[sw(PAPER) + 'With the simulated years', f2(w[i]) + '%'], ['Shocks through 2027 only', f2(wo[i]) + '%']],
         foot: 'mean over paths; the paper’s full effect, before the netting and the share' };
     });
-    const gap = w[ie] - wo[ie];
-    svg.appendChild(txt(Math.abs(gap) < 0.1 ? 'Later years barely change the ' + m.base + '–' + E + ' gap'
-      : 'Later years change the ' + m.base + '–' + E + ' gap by ' + signed1(gap) + ' points', { x: G.L + 6, y: G.H - G.B - 8, class: 'lbl', fill: INK }));
+    if (E <= 2035) {
+      const gap = w[ie] - wo[ie];
+      svg.appendChild(txt(Math.abs(gap) < 0.1 ? 'Later years barely change the ' + b6 + '–' + E + ' gap'
+        : 'Later years change the ' + b6 + '–' + E + ' gap by ' + signed1(gap) + ' points', { x: G.L + 6, y: G.H - G.B - 8, class: 'lbl', fill: INK }));
+    }
   }
 
   // ---------------------------------------------------------------- Figure 6: the end year
@@ -593,9 +638,11 @@ window.WXGdp = (() => {
     clear(svg);
     const sc = scan(), best = bestEnd(sc), E = S.endYear;
     const xs = sc.map(y => y.E);
-    const F = frame({ W: 960, H: 400, L: 58, R: 230, T: 22, B: 44, x0: xs[0] - 0.4, x1: xs[xs.length - 1] + 0.4, y0: 35, y1: 100 });
+    const low = Math.min(...sc.map(y => 100 * Math.min(y.sensitivity, 1 - y.falsePositive)));
+    const y0 = Math.min(35, Math.floor((low - 4) / 10) * 10);
+    const F = frame({ W: 960, H: 400, L: 58, R: 230, T: 22, B: 44, x0: xs[0] - 0.4, x1: xs[xs.length - 1] + 0.4, y0, y1: 100 });
     svg.appendChild(txt('Chance the contract resolves in line with the true view (%)', { x: F.L, y: 13, class: 'axl', 'font-weight': 700 }));
-    yGrid(svg, F, [40, 50, 60, 70, 80, 90, 100], String);
+    yGrid(svg, F, [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].filter(v => v >= y0), String);
     xTicks(svg, F, xs, String);
     svg.appendChild(txt('Last year of the growth period', { x: (F.L + F.W - F.R) / 2, y: F.H - 6, 'text-anchor': 'middle', class: 'axl' }));
     const lines = [[sc.map(y => 100 * y.sensitivity), PAPER, 1.8, ['If the paper is right:', 'chance of No']],
@@ -607,16 +654,16 @@ window.WXGdp = (() => {
     });
     const bi = xs.indexOf(best);
     svg.appendChild(el('circle', { cx: F.x(best), cy: F.y(lines[2][0][bi]), r: 7, fill: INK, stroke: 'var(--panel)', 'stroke-width': 1.6 }));
-    svg.appendChild(txt('Best: ' + best + ' (' + Math.round(lines[2][0][bi]) + '% average)', { x: F.x(best), y: F.y(lines[2][0][bi]) - 14, 'text-anchor': 'middle', class: 'lbl', fill: INK, 'font-weight': 700 }));
+    svg.appendChild(txt((isW() ? 'Highest, ' : 'Best: ') + best + ' (' + Math.round(lines[2][0][bi]) + '% average' + (isW() ? ', J ' + sc[bi].J.toFixed(2) : '') + ')', { x: F.x(best), y: F.y(lines[2][0][bi]) - 14, 'text-anchor': 'middle', class: 'lbl', fill: INK, 'font-weight': 700 }));
     if (E !== best) svg.appendChild(el('line', { x1: F.x(E), x2: F.x(E), y1: F.T, y2: F.H - F.B, stroke: 'var(--warn)', 'stroke-dasharray': '3 3' }));
     svg.appendChild(el('line', { x1: F.L, x2: F.W - F.R, y1: F.y(50), y2: F.y(50), stroke: 'var(--rule)' }));
-    svg.appendChild(txt('50% = a coin flip', { x: F.W - F.R, y: F.y(50) - 5, 'text-anchor': 'end', class: 'ax' }));
+    svg.appendChild(txt(isW() ? '50%, no better than chance' : '50% = a coin flip', { x: F.W - F.R, y: F.y(50) - 5, 'text-anchor': 'end', class: 'ax' }));
     endLabels(svg, lines.map(([v, c, , name]) => ({ y: F.y(v[v.length - 1]), col: c, lines: name })), F.W - F.R + 10, 30);
     hoverBand(svg, F, xs, x => {
       const y = sc[xs.indexOf(x)];
-      return { title: 'Growth from ' + M.meta.base + ' to ' + x, rows: [['Best cutoff', f2(y.growth) + '% a year'],
+      return { title: 'Growth from ' + baseYear() + ' to ' + x, rows: [[isW() ? 'Best threshold' : 'Best cutoff', f2(y.growth) + '% a year'],
         [sw(PAPER) + 'Paper right: chance of No', pct1(y.sensitivity)], [sw(NULL) + 'No effect: chance of Yes', pct1(1 - y.falsePositive)],
-        ['Youden’s J', y.J.toFixed(3)]], foot: 'each end year at its own best cutoff' };
+        ['Youden’s J', y.J.toFixed(3)]], foot: 'each end year at its own best ' + (isW() ? 'threshold' : 'cutoff') };
     });
   }
 
@@ -949,9 +996,10 @@ window.WXGdp = (() => {
     clear(svg);
     const P = M.meta.published, sides = {};
     P.sides.forEach(s => { sides[s.side] = s; });
+    const W8 = isW();
     const bins = [['Plain contract, no condition', P.plain, null],
-                  ['Conditional contract, above ' + gtx() + ' °C', sides.above, sides.above.prob_now],
-                  [gtx() + ' °C or lower (not listed)', sides.at_or_below, sides.at_or_below.prob_now]];
+                  [W8 ? 'Conditional contract, 2027 above ' + gtx() + ' °C' : 'Conditional contract, above ' + gtx() + ' °C', sides.above, sides.above.prob_now],
+                  [W8 ? '2027 at or below ' + gtx() + ' °C (not listed)' : gtx() + ' °C or lower (not listed)', sides.at_or_below, sides.at_or_below.prob_now]];
     const F = frame({ W: 960, H: 250, L: 250, R: 210, T: 26, B: 40, x0: 0, x1: 100, y0: 0, y1: 1 });
     svg.appendChild(txt('Chance of Yes at ' + P.plain.strike.toFixed(1) + '% a year (%)', { x: F.L, y: 14, class: 'axl', 'font-weight': 700 }));
     [0, 20, 40, 60, 80, 100].forEach(p => {
@@ -968,8 +1016,9 @@ window.WXGdp = (() => {
         svg.appendChild(txt(Math.round(p) + '%', { x: F.x(p) + side * 12, y: yy + 4, 'text-anchor': side < 0 ? 'end' : 'start', class: 'lbl', fill: c, 'font-weight': 700 }));
       });
       svg.appendChild(txt('J ' + b.j_at_strike.toFixed(2) + (chance == null ? '' : ','), { x: F.W - F.R + 14, y: chance == null ? yy + 4 : yy - 3, class: 'ax' }));
-      if (chance != null) svg.appendChild(txt(pct(chance) + ' likely today', { x: F.W - F.R + 14, y: yy + 11, class: 'ax' }));
+      if (chance != null) svg.appendChild(txt(W8 ? '(' + pct(chance) + ' chance of this 2027 range)' : pct(chance) + ' likely today', { x: F.W - F.R + 14, y: yy + 11, class: 'ax' }));
     });
+    if (W8) svg.appendChild(txt('J at ' + P.plain.strike.toFixed(1) + '%', { x: F.W - F.R + 14, y: F.T - 8, class: 'ax', fill: INK, 'font-weight': 700 }));
   }
 
   // Fig. 4: the sensitivity rows; a row with settings of its own draws the whole page at them when clicked
@@ -990,7 +1039,7 @@ window.WXGdp = (() => {
     });
     return out;
   }
-  const sensHeight = () => 52 + 22 * sensRows().length + 44;
+  const sensHeight = () => (isW() ? 62 + 26 * sensRows().length + 62 : 52 + 22 * sensRows().length + 44);
   function drawSens(svg) {
     clear(svg);
     const P = M.meta.published.sensitivity, rows = sensRows(), RH = 22, top = 52, H = sensHeight();
@@ -1075,9 +1124,12 @@ window.WXGdp = (() => {
     clear(svg);
     const m = M.meta, G = m.published.t27Grid, rows = G.rows, xs = rows.map(r => r.T2027);
     const thr = rows.map(r => r.threshold_growth_pp), J = rows.map(r => r.youden_j);
+    // the Letter of 14 Dec 2026 adds J at the strike, the strike itself and the forecast
+    const Js = rows[0].j_at_strike != null ? rows.map(r => r.j_at_strike) : null, strike = Js ? m.published.plain.strike : null;
     const opt = { W: 960, L: 70, R: 60, x0: xs[0] - 0.02, x1: xs[xs.length - 1] + 0.02 };
-    const A1 = frame(Object.assign({ H: 250, T: 30, B: 8, y0: Math.floor(Math.min(...thr) * 20) / 20, y1: Math.ceil(Math.max(...thr) * 20) / 20 }, opt));
-    const B1 = frame(Object.assign({ H: 500, T: 290, B: 40, y0: Math.floor(Math.min(...J) * 20) / 20, y1: Math.ceil(Math.max(...J) * 20) / 20 }, opt));
+    const A1 = frame(Object.assign({ H: 250, T: 30, B: 8, y0: Math.floor(Math.min(...thr) * 20) / 20, y1: Math.ceil(Math.max(...thr, strike || 0) * 20) / 20 }, opt));
+    const jj = J.concat(Js || []);
+    const B1 = frame(Object.assign({ H: 500, T: 290, B: 40, y0: Math.floor(Math.min(...jj) * 20) / 20, y1: Math.ceil(Math.max(...jj) * 20) / 20 }, opt));
     const up = m.temps.sides.find(b => b.name === 'above');       // the conditional contract counts above the threshold
     [A1, B1].forEach(F => {
       svg.appendChild(el('rect', { x: F.x(up.lower), y: F.T, width: F.W - F.R - F.x(up.lower), height: F.H - F.T - F.B, fill: 'var(--warm)', 'fill-opacity': 0.12 }));
@@ -1085,19 +1137,573 @@ window.WXGdp = (() => {
     letterIn(svg, 'a', 16); letterIn(svg, 'b', 276);
     svg.appendChild(txt('Best threshold (% a year)', { x: opt.L, y: 16, class: 'axl', 'font-weight': 700 }));
     svg.appendChild(txt('Youden’s J', { x: opt.L, y: 276, class: 'axl', 'font-weight': 700 }));
-    yGrid(svg, A1, ticksFor(A1.y0, A1.y1, 4), v => v.toFixed(1));
-    yGrid(svg, B1, ticksFor(B1.y0, B1.y1, 4), v => v.toFixed(1));
+    const tA = ticksFor(A1.y0, A1.y1, 4), tB = ticksFor(B1.y0, B1.y1, 4);
+    const dp = t => (t.length > 1 && t[1] - t[0] < 0.1 - 1e-9 ? 2 : 1);
+    yGrid(svg, A1, tA, v => v.toFixed(dp(tA)));
+    yGrid(svg, B1, tB, v => v.toFixed(dp(tB)));
     xTicks(svg, B1, ticksFor(xs[0], xs[xs.length - 1], 6), v => v.toFixed(1));
     svg.appendChild(txt('NOAA’s ' + (m.base + 1) + ' value (°C above 1901–2000), with ' + m.base + ' at ' + G.T2026.toFixed(2) + ' °C', { x: (opt.L + 960 - opt.R) / 2, y: 494, 'text-anchor': 'middle', class: 'axl' }));
     svg.appendChild(txt('Above ' + gtx() + ' °C, the conditional contract counts', { x: A1.W - A1.R - 8, y: A1.T + 14, 'text-anchor': 'end', class: 'ax' }));
+    if (Js) {
+      const fx = G.T2027forecast;
+      [A1, B1].forEach(F => svg.appendChild(el('line', { x1: F.x(fx), x2: F.x(fx), y1: F.T, y2: F.H - F.B, stroke: 'var(--muted)', 'stroke-dasharray': '2 2' })));
+      svg.appendChild(txt(m.base + 1 + ' forecast, ' + fx.toFixed(2) + ' °C', { x: A1.x(fx) - 6, y: A1.T + 14, 'text-anchor': 'end', class: 'ax' }));
+      svg.appendChild(el('line', { x1: A1.L, x2: A1.W - A1.R, y1: A1.y(strike), y2: A1.y(strike), stroke: INK, 'stroke-width': 1.2, 'stroke-dasharray': '5 4' }));
+      svg.appendChild(txt('Strike, ' + strike.toFixed(1) + '%', { x: A1.L + 6, y: A1.y(strike) - 6, class: 'ax', fill: INK }));
+      svg.appendChild(el('path', { d: path(xs.map((x, i) => [B1.x(x), B1.y(Js[i])])), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.8, 'stroke-dasharray': '5 4' }));
+      [[INK, null, 'At the best threshold'], ['var(--muted)', '5 4', 'At the ' + strike.toFixed(1) + '% strike']].forEach(([c, dash, s2], i) => {
+        const yy = B1.H - B1.B - 30 + 16 * i, x0 = B1.W - B1.R - 190;
+        svg.appendChild(el('line', { x1: x0, x2: x0 + 22, y1: yy - 4, y2: yy - 4, stroke: c, 'stroke-width': 2, 'stroke-dasharray': dash }));
+        svg.appendChild(txt(s2, { x: x0 + 28, y: yy, class: 'ax', fill: INK }));
+      });
+    }
     [[A1, thr], [B1, J]].forEach(([F, v]) => {
       svg.appendChild(el('path', { d: path(xs.map((x, i) => [F.x(x), F.y(v[i])])), fill: 'none', stroke: INK, 'stroke-width': 2.2 }));
       xs.forEach((x, i) => svg.appendChild(el('circle', { cx: F.x(x), cy: F.y(v[i]), r: 3.4, fill: INK })));
     });
     hoverBand(svg, B1, xs, x => {
       const r = rows[xs.indexOf(x)];
-      return { title: 'NOAA’s ' + (m.base + 1) + ' value ' + x.toFixed(2) + ' °C', rows: [['Best threshold', f2(r.threshold_growth_pp) + '% a year'], ['Youden’s J', r.youden_j.toFixed(3)]], foot: 'published run’s threshold grid' };
+      return { title: 'NOAA’s ' + (m.base + 1) + ' value ' + x.toFixed(2) + ' °C', rows: [['Best threshold', f2(r.threshold_growth_pp) + '% a year'], ['Youden’s J', r.youden_j.toFixed(3)],
+        Js ? ['J at the ' + strike.toFixed(1) + '% strike', r.j_at_strike.toFixed(3)] : null], foot: 'published run’s threshold grid' };
     });
+  }
+
+  // ================================================================ the history-drawn design (the Letter of 14 Dec 2026)
+  // model.json's design "windows": growth with no temperature effect is drawn from windows of the World Bank's record
+  // (analysis.WINDOWS). These drawings follow that Letter's figures. Blue is the no-effect view only, orange the
+  // paper's only, and everything else is in neutrals.
+  const INK2 = 'var(--muted)';
+  const baseYear = () => (R ? R.base() : M.meta.base);
+  const growthOf = (v, E) => { const mu = R.mu(E), k = R.k(E); return Float64Array.from(R.m(v, E), x => mu + x / k); };
+  const dollars = v => '$' + Math.round(v * 1000).toLocaleString('en-US');
+  // histogram edges with one edge on the strike, and each view's density per % a year, values beyond the edges counted
+  // in the end bins (the Letter's make_figures_v2.edges_for and hist_pair)
+  function edgesFor(strike, lo, hi, width) {
+    const out = [];
+    for (let k = Math.floor((lo - strike) / width); k <= Math.ceil((hi - strike) / width); k++) out.push(Math.round((strike + width * k) * 1e6) / 1e6);
+    return out;
+  }
+  function densityOf(g, e) {
+    const nb = e.length - 1, w = e[1] - e[0], c = new Float64Array(nb);
+    for (let i = 0; i < g.length; i++) { let b = Math.floor((g[i] - e[0]) / w + 1e-9); if (b < 0) b = 0; if (b >= nb) b = nb - 1; c[b]++; }
+    for (let b = 0; b < nb; b++) c[b] /= g.length * w;
+    return c;
+  }
+  // a histogram as a step outline (and its shaded part), along x or, rotated, along y
+  function steps(e, d, from, to, P, horizontal) {
+    const pts = [];
+    for (let b = from; b < to; b++) { pts.push(P(e[b], d[b])); pts.push(P(e[b + 1], d[b])); }
+    return pts;
+  }
+  function histPair(svg, e, d0, d1, strike, P, opt) {
+    const kS = e.findIndex(v => Math.abs(v - strike) < 1e-9), nb = e.length - 1;
+    const fillPart = (d, from, to, col, op) => {
+      if (to <= from) return;
+      const pts = steps(e, d, from, to, P);
+      const z0 = P(e[from], 0), z1 = P(e[to], 0);
+      svg.appendChild(el('path', { d: path([z0].concat(pts, [z1])) + 'Z', fill: col, 'fill-opacity': op, stroke: 'none', 'pointer-events': 'none' }));
+    };
+    if (opt.shade && kS >= 0) { fillPart(d0, kS, nb, NULL, 0.2); fillPart(d1, 0, kS, PAPER, 0.22); }
+    [[d0, NULL], [d1, PAPER]].forEach(([d, col]) => {
+      const pts = steps(e, d, 0, nb, P);
+      svg.appendChild(el('path', { d: path([P(e[0], 0)].concat(pts, [P(e[nb], 0)])), fill: 'none', stroke: col, 'stroke-width': opt.lw || 1.6, 'pointer-events': 'none' }));
+    });
+  }
+
+  // Fig. 2a-c: temperature and its shocks from the published run, and growth at the controls' settings
+  const ROWS_H = 650;
+  function drawRowsW(svg) {
+    clear(svg);
+    const m = M.meta, P = m.published, Ep = D.endYear, E = S.endYear, base = baseYear();
+    const ft = P.futureTemperatures, fs = P.futureShocks, first = 2010, xEnd = Math.max(Ep, E);
+    const W = 960, L = 74, Rm = 210, opt = { W, L, R: Rm, x0: first - 0.6, x1: xEnd + 0.6 };
+    const obs = []; for (let t = first; t <= m.anchor; t++) obs.push(t);
+    const sim = []; for (let t = m.base + 2; t <= Ep; t++) sim.push(t);
+    const temp = t => m.noaa.T[t - m.noaa.first];
+    const q = (o, t, k) => o[String(t)][k];
+    const shade = F => svg.appendChild(el('rect', { x: F.x(base - 0.5), y: F.T, width: F.x(E + 0.5) - F.x(base - 0.5), height: F.H - F.T - F.B, fill: 'var(--shade)' }));
+    // a: temperature, the record through 2026 (the run's 2026 is all but known), the 2027 forecast and the simulated years
+    const y27 = m.base + 1;
+    const tv = obs.map(temp).concat([q(ft, y27, 'q05'), q(ft, y27, 'q95')], sim.map(t => q(ft, t, 'q90')), sim.map(t => q(ft, t, 'q10')));
+    const A1 = frame(Object.assign({ H: 162, T: 30, B: 6, y0: Math.floor(Math.min(...tv) * 5) / 5, y1: Math.ceil(Math.max(...tv) * 5) / 5 + 0.1 }, opt));
+    shade(A1);
+    letterIn(svg, 'a', 16);
+    svg.appendChild(txt('Global temperature (NOAA), °C above the 1901–2000 average', { x: L, y: 16, class: 'axl', 'font-weight': 700 }));
+    yGrid(svg, A1, ticksFor(A1.y0, A1.y1, 3), v => minus(v.toFixed(1)));
+    svg.appendChild(el('path', { d: area(sim.map(A1.x), sim.map(t => A1.y(q(ft, t, 'q10'))), sim.map(t => A1.y(q(ft, t, 'q90')))), fill: 'var(--rule)', 'fill-opacity': 0.45 }));
+    svg.appendChild(el('path', { d: path([m.base, y27].concat(sim).map(t => [A1.x(t), A1.y(q(ft, t, 'q50'))])), fill: 'none', stroke: INK2, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
+    const rec = obs.map(t => [t, temp(t)]).concat([[m.base, q(ft, m.base, 'q50')]]);
+    svg.appendChild(el('path', { d: path(rec.map(([t, v]) => [A1.x(t), A1.y(v)])), fill: 'none', stroke: INK2, 'stroke-width': 1.9 }));
+    rec.forEach(([t, v]) => {
+      const c = el('circle', { cx: A1.x(t), cy: A1.y(v), r: 3.1, fill: INK2 });
+      hover(c, () => tip.rows(String(t), [['NOAA', minus(v.toFixed(2)) + ' °C']], t === m.base ? 'the run’s ' + m.base + ' value, from the months NOAA has published' : 'annual global land and ocean temperature'));
+      svg.appendChild(c);
+    });
+    const t27 = [q(ft, y27, 'q05'), q(ft, y27, 'q50'), q(ft, y27, 'q95')];
+    svg.appendChild(el('line', { x1: A1.x(y27), x2: A1.x(y27), y1: A1.y(t27[0]), y2: A1.y(t27[2]), stroke: INK2, 'stroke-width': 1.4 }));
+    const c27 = el('circle', { cx: A1.x(y27), cy: A1.y(t27[1]), r: 4.4, fill: 'var(--panel)', stroke: INK2, 'stroke-width': 1.8 });
+    hover(c27, () => tip.rows(y27 + ', forecast', [['Median', t27[1].toFixed(2) + ' °C'], ['90% range', t27[0].toFixed(2) + ' to ' + t27[2].toFixed(2) + ' °C']], 'until NOAA publishes the annual value'));
+    svg.appendChild(c27);
+    svg.appendChild(txt(y27 + ' forecast', { x: A1.x(y27) - 9, y: A1.y(t27[2]) + 2, 'text-anchor': 'end', class: 'ax' }));
+    svg.appendChild(txt('simulated, 80% range', { x: A1.x(Ep) + 10, y: A1.y(q(ft, Ep, 'q50')) + 4, class: 'ax' }));
+
+    // b: the shocks, observed, the 2026 and 2027 estimates and the simulated years
+    const sh = m.families.PWT.shocks, au = (P.shocks || {}).authors || {};
+    const sv = obs.map(t => sh[String(t)]).concat([q(fs, y27, 'q05'), q(fs, y27, 'q95')], sim.map(t => q(fs, t, 'q10')), sim.map(t => q(fs, t, 'q90')));
+    const B1 = frame(Object.assign({ H: 336, T: 196, B: 6, y0: Math.floor((Math.min(...sv) - 0.04) * 10) / 10, y1: Math.ceil((Math.max(...sv) + 0.04) * 10) / 10 }, opt));
+    shade(B1);
+    letterIn(svg, 'b', 182);
+    svg.appendChild(txt('Global temperature shock (°C), NOAA measured with the paper’s filter', { x: L, y: 182, class: 'axl', 'font-weight': 700 }));
+    yGrid(svg, B1, [-0.4, -0.2, 0, 0.2, 0.4, 0.6].filter(v => v >= B1.y0 && v <= B1.y1), v => minus(v.toFixed(1)));
+    const bw = (B1.x(1) - B1.x(0)) * 0.74;
+    const bar = (t, v, o) => {
+      const r = el('rect', Object.assign({ x: B1.x(t) - bw / 2, y: Math.min(B1.y(v), B1.y(0)), width: bw, height: Math.max(1, Math.abs(B1.y(v) - B1.y(0))) }, o));
+      svg.appendChild(r);
+      return r;
+    };
+    obs.forEach(t => {
+      const v = sh[String(t)], a = au[String(t)];
+      const r = bar(t, v, { fill: t >= 2023 ? INK : 'var(--rule)', 'fill-opacity': t >= 2023 ? 0.72 : 1 });
+      hover(r, () => tip.rows(String(t), [['Shock, NOAA', signed2(v) + ' °C'], a != null ? ['The authors’ published shock', signed2(a) + ' °C'] : null], 'the year’s temperature less what the two and three years before it predict'));
+    });
+    const s26 = q(fs, m.base, 'q50');
+    hover(bar(m.base, s26, { fill: INK, 'fill-opacity': 0.72 }), () => tip.rows(String(m.base), [['Shock', signed2(s26) + ' °C']], 'from the run’s ' + m.base + ' value'));
+    Object.keys(au).filter(t => +t >= first).forEach(t => svg.appendChild(el('circle', { cx: B1.x(+t), cy: B1.y(au[t]), r: 2.6, fill: 'var(--panel)', stroke: INK, 'stroke-width': 1, 'pointer-events': 'none' })));
+    [y27].concat(sim).forEach(t => {
+      const lo = q(fs, t, t === y27 ? 'q05' : 'q10'), md = q(fs, t, 'q50'), hi = q(fs, t, t === y27 ? 'q95' : 'q90');
+      const r = bar(t, md, { fill: 'var(--shade)', stroke: INK2, 'stroke-width': 0.9, 'stroke-dasharray': t === y27 ? null : '2 1.5' });
+      hover(r, () => tip.rows(t + (t === y27 ? ', estimate' : ', simulated'), [['Median', signed2(md) + ' °C'], [t === y27 ? '90% range' : '80% range', signed2(lo) + ' to ' + signed2(hi) + ' °C']], t === y27 ? 'from the 2027 forecast' : 'the simulated years after 2027, measured with the paper’s filter'));
+      svg.appendChild(el('line', { x1: B1.x(t), x2: B1.x(t), y1: B1.y(lo), y2: B1.y(hi), stroke: INK2, 'stroke-width': 1.2, 'pointer-events': 'none' }));
+    });
+    svg.appendChild(el('line', { x1: B1.L, x2: B1.W - B1.R, y1: B1.y(0), y2: B1.y(0), stroke: 'var(--rule)' }));
+    svg.appendChild(txt('2024, ' + signed2(sh['2024']) + ' °C', { x: B1.x(2024) - 9, y: B1.y(sh['2024']) + 4, 'text-anchor': 'end', class: 'ax', fill: INK }));
+    svg.appendChild(txt(y27 + ' estimate', { x: B1.x(y27) - 9, y: B1.y(q(fs, y27, 'q95')) + 4, 'text-anchor': 'end', class: 'ax' }));
+    svg.appendChild(txt('Open circles, the authors’ published shocks', { x: L + 6, y: B1.H - B1.B - 8, class: 'ax' }));
+    svg.appendChild(txt('simulated, 80% range', { x: B1.x(Ep) + 10, y: B1.y(q(fs, Ep, 'q90')) + 4, class: 'ax' }));
+
+    // c: growth, the contract's five-year average, and each view's average growth over the growth period
+    const g = m.wdi.growth, lv = m.wdi.levels, k = E - base;
+    const run5 = obs.filter(t => lv[String(t - 5)] != null).map(t => [t, 100 * Math.log(lv[String(t)] / lv[String(t - 5)]) / 5]);
+    const g0 = growthOf(0, E), g1 = growthOf(1, E);
+    const s0 = Float64Array.from(g0).sort(), s1 = Float64Array.from(g1).sort();
+    const qq = (s, p) => ElNinoModel.quantile(s, p);
+    const G = frame(Object.assign({ H: ROWS_H, T: 372, B: 34, y0: -4.6, y1: 6.6 }, opt));
+    shade(G);
+    letterIn(svg, 'c', 358);
+    svg.appendChild(txt('Growth in world GDP per capita (World Bank), % a year', { x: L, y: 358, class: 'axl', 'font-weight': 700 }));
+    yGrid(svg, G, [-4, -2, 0, 2, 4, 6], v => minus(String(v)));
+    xTicks(svg, G, [first, 2015, 2020, m.anchor, E].filter((v, i, a) => a.indexOf(v) === i), String);
+    const gw = (G.x(1) - G.x(0)) * 0.74;
+    obs.forEach(t => {
+      const v = g[String(t)];
+      const r = el('rect', { x: G.x(t) - gw / 2, y: Math.min(G.y(v), G.y(0)), width: gw, height: Math.abs(G.y(v) - G.y(0)), fill: 'var(--rule)' });
+      hover(r, () => tip.rows(String(t), [['Growth', signed1(v) + '%'], lv[String(t - 5)] != null ? ['Average over the five years to ' + t, f2(100 * Math.log(lv[String(t)] / lv[String(t - 5)]) / 5) + '%'] : null], 'World Bank WDI, 100 × log growth'));
+      svg.appendChild(r);
+    });
+    svg.appendChild(el('line', { x1: G.L, x2: G.W - G.R, y1: G.y(0), y2: G.y(0), stroke: 'var(--rule)' }));
+    svg.appendChild(el('line', { x1: G.L, x2: G.W - G.R, y1: G.y(S.strike), y2: G.y(S.strike), stroke: INK, 'stroke-width': 1.3, 'stroke-dasharray': '5 4' }));
+    svg.appendChild(el('path', { d: path(run5.map(([t, v]) => [G.x(t), G.y(v)])), fill: 'none', stroke: INK, 'stroke-width': 1.8 }));
+    run5.forEach(([t, v]) => svg.appendChild(el('circle', { cx: G.x(t), cy: G.y(v), r: 3.2, fill: INK, stroke: 'var(--panel)', 'stroke-width': 0.8, 'pointer-events': 'none' })));
+    [[s0, NULL, -0.17, 'No temperature effect'], [s1, PAPER, 0.17, S.share === 1 ? 'The paper’s estimate' : 'The paper’s estimate × ' + pct(S.share)]].forEach(([s, col, dx, name]) => {
+      const a = qq(s, 0.1), md = qq(s, 0.5), b = qq(s, 0.9), x = G.x(E + dx);
+      svg.appendChild(el('line', { x1: x, x2: x, y1: G.y(a), y2: G.y(b), stroke: col, 'stroke-width': 1.8 }));
+      const c = el('circle', { cx: x, cy: G.y(md), r: 5, fill: col, stroke: 'var(--panel)', 'stroke-width': 1.2 });
+      hover(c, () => tip.rows(name, [['Median average growth, ' + base + '–' + E, f2(md) + '% a year'], ['80% range', f2(a) + ' to ' + f2(b) + '%']], M.n.toLocaleString() + ' simulated paths'));
+      svg.appendChild(c);
+    });
+    svg.appendChild(txt('Bars, each year. Line, average over the five years to that year, as the contract measures it', { x: L + 6, y: G.H - G.B - 8, class: 'ax' }));
+    const lowest = Math.min(qq(s0, 0.1), qq(s1, 0.1));
+    [base + '–' + E + ',', '80% range'].forEach((s2, i) => svg.appendChild(txt(s2, { x: G.x(E) + 8, y: G.y(lowest) + 18 + 13 * i, 'text-anchor': 'end', class: 'ax' })));
+    // at right, each view's distribution of that average, shaded where the contract resolves in line with it
+    const e = edgesFor(S.strike, -3.4, 4.8, 0.2), d0 = densityOf(g0, e), d1 = densityOf(g1, e);
+    const top = Math.max(...d0, ...d1), hx0 = W - Rm + 14, hx1 = W - 12;
+    const HP = (gv, dv) => [hx0 + (hx1 - hx0) * dv / (top * 1.05), G.y(Math.max(G.y0, Math.min(G.y1, gv)))];
+    histPair(svg, e, d0, d1, S.strike, HP, { shade: true, lw: 1.5 });
+    svg.appendChild(el('line', { x1: hx0, x2: hx1, y1: G.y(S.strike), y2: G.y(S.strike), stroke: INK, 'stroke-width': 1.3, 'stroke-dasharray': '5 4' }));
+    svg.appendChild(el('line', { x1: hx0, x2: hx0, y1: G.T, y2: G.H - G.B, stroke: 'var(--rule)' }));
+    svg.appendChild(txt('Average, ' + base + '–' + E, { x: (hx0 + hx1) / 2, y: G.T - 2, 'text-anchor': 'middle', class: 'ax' }));
+    const p0 = R.pYes(0, E, S.strike), p1 = 1 - R.pYes(1, E, S.strike);
+    svg.appendChild(txt('No temperature effect,', { x: hx1, y: G.y(5.6), 'text-anchor': 'end', class: 'lbl', fill: NULL, 'font-weight': 700 }));
+    svg.appendChild(txt(pct(p0) + ' above the strike', { x: hx1, y: G.y(5.6) + 14, 'text-anchor': 'end', class: 'lbl', fill: NULL }));
+    svg.appendChild(txt(S.share === 1 ? 'The paper’s estimate,' : 'The paper × ' + pct(S.share) + ',', { x: hx1, y: G.y(-2.6), 'text-anchor': 'end', class: 'lbl', fill: PAPER, 'font-weight': 700 }));
+    svg.appendChild(txt(pct(p1) + ' at or below', { x: hx1, y: G.y(-2.6) + 14, 'text-anchor': 'end', class: 'lbl', fill: PAPER }));
+  }
+
+  // Fig. 2d: GDP per capita under each view and, at right, each view's chance of Yes at every strike (the ladder)
+  function drawMainW(svg) {
+    clear(svg);
+    const m = M.meta, E = S.endYear, base = baseYear(), k = E - base, mu = R.mu(E);
+    const first = 2010, obs = []; for (let t = first; t <= m.anchor; t++) obs.push(t);
+    const lev = t => m.wdi.levels[String(t)] / 1000;
+    const Lb = lev(m.anchor) * Math.exp(mu * (base - m.anchor) / 100);
+    const yrs = []; for (let t = base; t <= E; t++) yrs.push(t);
+    const at = (arr, t) => (t === base ? 0 : arr[R.tYears.indexOf(t)]);
+    const band = (v, p) => { const b = R.levelBand(v, p); return yrs.map(t => Lb * Math.exp((mu * (t - base) + at(b, t)) / 100)); };
+    const md0 = band(0, 0.5), md1 = band(1, 0.5), a0 = band(0, 0.1), b0 = band(0, 0.9), a1 = band(1, 0.1), b1 = band(1, 0.9);
+    const book = listedBook();
+    const ladder = book ? book.rows.map(r => r.strike) : ladderStrikes();
+    const level = x => Lb * Math.exp(x * k / 100);
+    const lv = ladder.concat([S.strike]).map(level);
+    const ymin = Math.min(...a1, ...obs.map(lev), ...lv) - 0.5, ymax = Math.max(...b0, ...lv) + 0.5;
+    const F = frame({ W: 960, H: 470, L: 50, R: 490, T: 40, B: 40, x0: first - 0.6, x1: E + 0.6, y0: ymin, y1: ymax });
+    const defs = el('defs');
+    const pat = el('pattern', { id: 'gdpHatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+    pat.appendChild(el('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: 'var(--gdp-pend)', 'stroke-width': 2 }));
+    defs.appendChild(pat); svg.appendChild(defs);
+    svg.appendChild(txt('World GDP per capita (World Bank), thousand 2021 international dollars', { x: F.L, y: 16, class: 'axl', 'font-weight': 700 }));
+    svg.appendChild(el('rect', { x: F.x(base - 0.5), y: F.T, width: F.x(E + 0.5) - F.x(base - 0.5), height: F.H - F.T - F.B, fill: 'var(--shade)' }));
+    yGrid(svg, F, ticksFor(ymin, ymax, 6), v => String(v));
+    xTicks(svg, F, [first, 2015, 2020, m.anchor, E].filter((v, i, a) => a.indexOf(v) === i), String);
+    const X = yrs.map(F.x);
+    svg.appendChild(el('path', { d: area(X, a0.map(F.y), b0.map(F.y)), fill: NULL, 'fill-opacity': 0.13, 'pointer-events': 'none' }));
+    svg.appendChild(el('path', { d: area(X, a1.map(F.y), b1.map(F.y)), fill: PAPER, 'fill-opacity': 0.15, 'pointer-events': 'none' }));
+    svg.appendChild(el('path', { d: path(yrs.map(t => [F.x(t), F.y(level(S.strike * (t - base) / k))])), fill: 'none', stroke: INK, 'stroke-width': 1.4, 'stroke-dasharray': '5 4', 'pointer-events': 'none' }));
+    svg.appendChild(el('path', { d: path([[F.x(m.anchor), F.y(lev(m.anchor))], [F.x(base), F.y(Lb)]]), fill: 'none', stroke: INK2, 'stroke-width': 1, 'stroke-dasharray': '2 2', 'pointer-events': 'none' }));
+    [[md0, NULL], [md1, PAPER]].forEach(([v, c]) => svg.appendChild(el('path', { d: path(yrs.map((t, i) => [F.x(t), F.y(v[i])])), fill: 'none', stroke: c, 'stroke-width': 2.3, 'pointer-events': 'none' })));
+    svg.appendChild(el('path', { d: path(obs.map(t => [F.x(t), F.y(lev(t))])), fill: 'none', stroke: INK, 'stroke-width': 1.9, 'pointer-events': 'none' }));
+    obs.forEach(t => svg.appendChild(el('circle', { cx: F.x(t), cy: F.y(lev(t)), r: 3.1, fill: INK, 'pointer-events': 'none' })));
+    const lab1 = S.share === 1 ? 'The paper’s estimate' : 'The paper’s estimate × ' + pct(S.share);
+    endLabels(svg, [
+      { y: F.y(md0[md0.length - 1]), col: NULL, lines: ['No temperature effect', dollars(md0[md0.length - 1]) + ' in ' + E] },
+      { y: F.y(level(S.strike)), col: INK, lines: ['Strike', '+' + S.strike.toFixed(1) + '% a year'] },
+      { y: F.y(md1[md1.length - 1]), col: PAPER, lines: [lab1, dollars(md1[md1.length - 1]) + ' in ' + E] },
+    ], F.x(E) + 12, 30);
+    hoverBand(svg, F, obs.concat(yrs.filter(t => t > m.anchor)), t => {
+      if (t <= m.anchor) return { title: String(t), rows: [['World Bank', dollars(lev(t))]], foot: 'WDI NY.GDP.PCAP.PP.KD, world' };
+      const i = yrs.indexOf(t);
+      return { title: t === base ? base + ', the starting level' : String(t),
+        rows: [[sw(NULL) + 'No temperature effect', dollars(md0[i]) + (t > base ? ' (' + dollars(a0[i]) + '–' + dollars(b0[i]) + ')' : '')],
+               [sw(PAPER) + lab1, dollars(md1[i]) + (t > base ? ' (' + dollars(a1[i]) + '–' + dollars(b1[i]) + ')' : '')],
+               ['Growth of exactly the strike', dollars(level(S.strike * (t - base) / k))]],
+        foot: 'medians of ' + M.n.toLocaleString() + ' paths, 80% ranges in brackets' };
+    });
+    drawLadder(svg, F, { E, k, base, book, ladder, level, strikeAt: v => 100 * Math.log(v / Lb) / k });
+  }
+
+  // Fig. 7: the windows the no-effect view draws, their weights, and the joined record since 1860
+  const WIN_H = 820;
+  const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  const inWords = k => WORDS[k] || String(k);
+  function drawWindowsFig(svg) {
+    clear(svg);
+    const m = M.meta, E = S.endYear, base = baseYear(), L = E - base;
+    const rows = M.windowTable(S, L), rec = m.background.records[S.record];
+    const hl = S.halfLife === 'inf' ? null : +S.halfLife;
+    const ends = rows.map(r => r.end), x0 = rec.first - 1.2, x1 = rec.last + 1.2;
+    const opt = { W: 960, L: 70, R: 24, x0, x1 };
+    // a: weights
+    const wmax = Math.max(...rows.map(r => r.weight));
+    const A1 = frame(Object.assign({ H: 150, T: 30, B: 6, y0: 0, y1: 100 * wmax * 1.35 }, opt));
+    letterIn(svg, 'a', 16);
+    svg.appendChild(txt(hl ? 'Each window’s weight (%), halving every ' + hl + ' years back from ' + rec.last : 'Each window’s weight (%), equal for every window', { x: opt.L, y: 16, class: 'axl', 'font-weight': 700 }));
+    yGrid(svg, A1, ticksFor(0, A1.y1, 3), v => String(v));
+    const bw = Math.max(1, (A1.x(1) - A1.x(0)) * 0.62);
+    rows.forEach(r => {
+      const b = el('rect', { x: A1.x(r.end) - bw / 2, y: A1.y(100 * r.weight), width: bw, height: A1.y(0) - A1.y(100 * r.weight), fill: INK2, 'fill-opacity': 0.7 });
+      hover(b, () => tip.rows((r.start - 1) + '–' + r.end, [['Weight', pct1(r.weight)], ['Average growth', f2(r.average) + '% a year']], 'the window’s growth from the level of ' + (r.start - 1) + ' to the level of ' + r.end));
+      svg.appendChild(b);
+    });
+    // b: growth, each window's average and the same window net of the paper's effect
+    const g = rec.growth, gy = g.map((_, j) => rec.first + j);
+    const net = S.netting !== false;
+    const av = rows.map(r => r.average), nt = rows.map(r => r.average - S.share * r.paper);
+    const lo = Math.min(-5.2, Math.floor(Math.min(...g)) - 0.4), hi = Math.max(6.2, Math.ceil(Math.max(...g)) + 0.4);
+    const B1 = frame(Object.assign({ H: 520, T: 196, B: 40, y0: lo, y1: hi }, opt));
+    letterIn(svg, 'b', 182);
+    svg.appendChild(txt('Growth in world GDP per capita (' + (S.record === 'wdi' ? 'World Bank' : 'the joined record') + '), % a year, each window at its last year', { x: opt.L, y: 182, class: 'axl', 'font-weight': 700 }));
+    yGrid(svg, B1, ticksFor(lo, hi, 5), v => minus(String(v)));
+    xTicks(svg, B1, ticksFor(rec.first, rec.last, 7).filter(v => v >= rec.first && v <= rec.last), String);
+    const gw = Math.max(1, (B1.x(1) - B1.x(0)) * 0.7);
+    gy.forEach((t, j) => {
+      const v = g[j];
+      const r = el('rect', { x: B1.x(t) - gw / 2, y: Math.min(B1.y(v), B1.y(0)), width: gw, height: Math.abs(B1.y(v) - B1.y(0)), fill: 'var(--rule)' });
+      hover(r, () => tip.rows(String(t), [['Growth', signed1(v) + '%']], rec.source || ''));
+      svg.appendChild(r);
+    });
+    svg.appendChild(el('line', { x1: B1.L, x2: B1.W - B1.R, y1: B1.y(0), y2: B1.y(0), stroke: 'var(--rule)' }));
+    svg.appendChild(el('line', { x1: B1.L, x2: B1.W - B1.R, y1: B1.y(S.strike), y2: B1.y(S.strike), stroke: INK, 'stroke-width': 1.3, 'stroke-dasharray': '5 4' }));
+    svg.appendChild(txt('Strike, ' + S.strike.toFixed(1) + '%', { x: B1.L + 6, y: B1.y(S.strike) - 6, class: 'ax', fill: INK }));
+    const dots = ends.length <= 60;
+    if (net) svg.appendChild(el('path', { d: path(ends.map((t, i) => [B1.x(t), B1.y(nt[i])])), fill: 'none', stroke: PAPER, 'stroke-width': 1.3, 'stroke-dasharray': '4 3' }));
+    svg.appendChild(el('path', { d: path(ends.map((t, i) => [B1.x(t), B1.y(av[i])])), fill: 'none', stroke: NULL, 'stroke-width': 1.9 }));
+    if (dots) ends.forEach((t, i) => {
+      if (net) svg.appendChild(el('circle', { cx: B1.x(t), cy: B1.y(nt[i]), r: 3.4, fill: 'var(--panel)', stroke: PAPER, 'stroke-width': 1.2, 'pointer-events': 'none' }));
+      svg.appendChild(el('circle', { cx: B1.x(t), cy: B1.y(av[i]), r: 3.6, fill: NULL, stroke: 'var(--panel)', 'stroke-width': 0.9, 'pointer-events': 'none' }));
+    });
+    hoverBand(svg, B1, ends, t => {
+      const r = rows[ends.indexOf(t)];
+      return { title: (r.start - 1) + '–' + r.end, rows: [[sw(NULL) + 'Average growth (no-effect view draws this)', f2(r.average) + '%'],
+        net ? [sw(PAPER) + 'Net of the paper’s effect (the paper’s view)', f2(r.average - S.share * r.paper) + '%'] : ['Netting', 'off'], ['Weight', pct1(r.weight)]],
+        foot: 'the paper’s effect at its central estimate' + (S.share !== 1 ? ', × ' + pct(S.share) : '') };
+    });
+    const wm = rows.reduce((s, r) => s + r.weight * r.average, 0), wn = rows.reduce((s, r) => s + r.weight * (r.average - S.share * r.paper), 0);
+    const kx = B1.L + 8;
+    [[NULL, '', 'Average over each ' + inWords(L) + '-year window (the no-effect view draws these), weighted mean ' + f2(wm) + '%'],
+     net ? [PAPER, '4 3', 'The same windows net of the paper’s estimated effect (the paper’s view draws these), ' + f2(wn) + '%'] : null]
+      .filter(Boolean).forEach(([c, dash, s], i) => {
+        const yy = B1.H - B1.B - 30 + i * 16;
+        svg.appendChild(el('line', { x1: kx, x2: kx + 22, y1: yy - 4, y2: yy - 4, stroke: c, 'stroke-width': 2, 'stroke-dasharray': dash || null }));
+        svg.appendChild(txt(s, { x: kx + 28, y: yy, class: 'ax', fill: INK }));
+      });
+    // c: the joined record since 1860
+    const J = m.background.records.joined, jg = J.growth, jy = jg.map((_, j) => J.first + j);
+    const roll = jy.map((t, j) => (j >= L - 1 ? jg.slice(j - L + 1, j + 1).reduce((a, b) => a + b, 0) / L : null));
+    const C1 = frame({ W: 960, L: 70, R: 24, H: WIN_H, T: 594, B: 34, x0: J.first - 3, x1: J.last + 2, y0: Math.floor(Math.min(...jg)) - 0.8, y1: 9.4 });
+    letterIn(svg, 'c', 580);
+    svg.appendChild(txt('Growth in the joined record since ' + J.first + ', % a year', { x: 70, y: 580, class: 'axl', 'font-weight': 700 }));
+    const wb = J.spans && J.spans.wdi ? J.spans.wdi[0] : 1991;
+    svg.appendChild(el('rect', { x: C1.x(wb - 0.5), y: C1.T, width: C1.x(J.last + 0.5) - C1.x(wb - 0.5), height: C1.H - C1.T - C1.B, fill: 'var(--shade)' }));
+    yGrid(svg, C1, ticksFor(C1.y0, C1.y1, 4), v => minus(String(v)));
+    xTicks(svg, C1, [1860, 1880, 1900, 1920, 1940, 1960, 1980, 2000, 2020], String);
+    const cw = Math.max(1, (C1.x(1) - C1.x(0)) * 0.8);
+    jy.forEach((t, j) => {
+      const v = jg[j];
+      const r = el('rect', { x: C1.x(t) - cw / 2, y: Math.min(C1.y(v), C1.y(0)), width: cw, height: Math.abs(C1.y(v) - C1.y(0)), fill: 'var(--rule)' });
+      hover(r, () => tip.rows(String(t), [['Growth', signed1(v) + '%'], roll[j] != null ? ['Average over ' + inWords(L) + ' years', f2(roll[j]) + '%'] : null], J.source || ''));
+      svg.appendChild(r);
+    });
+    svg.appendChild(el('line', { x1: C1.L, x2: C1.W - C1.R, y1: C1.y(0), y2: C1.y(0), stroke: 'var(--rule)' }));
+    svg.appendChild(el('line', { x1: C1.L, x2: C1.W - C1.R, y1: C1.y(S.strike), y2: C1.y(S.strike), stroke: INK, 'stroke-width': 1.1, 'stroke-dasharray': '5 4' }));
+    svg.appendChild(el('path', { d: path(jy.map((t, j) => [t, roll[j]]).filter(p => p[1] != null).map(([t, v]) => [C1.x(t), C1.y(v)])), fill: 'none', stroke: INK, 'stroke-width': 1.4 }));
+    [[1960.5], [1990.5]].forEach(([x]) => svg.appendChild(el('line', { x1: C1.x(x), x2: C1.x(x), y1: C1.T, y2: C1.H - C1.B, stroke: 'var(--rule)', 'stroke-dasharray': '2 2' })));
+    [[1910, 'Barro–Ursúa'], [1975.5, 'Penn World Table'], [2008, 'World Bank']].forEach(([x, s]) => svg.appendChild(txt(s, { x: C1.x(x), y: C1.T + 12, 'text-anchor': 'middle', class: 'ax' })));
+    svg.appendChild(txt('Bars, each year. Line, average over ' + inWords(L) + ' years', { x: C1.W - C1.R - 6, y: C1.H - C1.B - 8, 'text-anchor': 'end', class: 'ax' }));
+  }
+
+  // Fig. 8a-b: each outcome's chance under each view at the strike, and the receiver operating characteristic curve
+  function drawSeparation(svg) {
+    clear(svg);
+    const E = S.endYear, x = S.strike;
+    const y0 = R.pYes(0, E, x), y1 = R.pYes(1, E, x);
+    // a
+    letterIn(svg, 'a', 16);
+    svg.appendChild(txt('At ' + x.toFixed(1) + '% a year', { x: 260, y: 16, 'text-anchor': 'middle', class: 'axl', 'font-weight': 700 }));
+    const cx0 = 150, cy0 = 70, cw = 170, ch = 120;
+    ['Resolves “Yes”', 'Resolves “No”'].forEach((s, j) => svg.appendChild(txt(s, { x: cx0 + cw * (j + 0.5), y: cy0 - 12, 'text-anchor': 'middle', class: 'ax', fill: INK })));
+    [['No temperature', 'effect'], ['The paper’s', 'estimate']].forEach((s, i) => s.forEach((line, l) => svg.appendChild(txt(line, { x: cx0 - 12, y: cy0 + ch * (i + 0.5) - 4 + 14 * l, 'text-anchor': 'end', class: 'ax', fill: INK }))));
+    const cells = [[[y0, NULL, true], [1 - y0, null, false]], [[y1, null, false], [1 - y1, PAPER, true]]];
+    cells.forEach((row, i) => row.forEach(([v, col, right], j) => {
+      const r = el('rect', { x: cx0 + cw * j + 2, y: cy0 + ch * i + 2, width: cw - 4, height: ch - 4, fill: col || INK2, 'fill-opacity': right ? 0.12 + 0.5 * v : 0.08, rx: 3 });
+      hover(r, () => tip.rows((i ? 'If the paper is right' : 'If temperature shocks have no effect') + ': resolves ' + (j ? '“No”' : '“Yes”'), [['Chance', pct1(v)], ['', right ? 'in line with that view' : 'against that view']], 'share of ' + M.n.toLocaleString() + ' paths'));
+      svg.appendChild(r);
+      svg.appendChild(txt(pct(v), { x: cx0 + cw * (j + 0.5), y: cy0 + ch * (i + 0.5) + 4, 'text-anchor': 'middle', 'font-size': 24, 'font-weight': 700, fill: right ? INK : INK2, 'pointer-events': 'none' }));
+      svg.appendChild(txt(right ? 'in line' : 'against', { x: cx0 + cw * (j + 0.5), y: cy0 + ch * (i + 0.5) + 24, 'text-anchor': 'middle', class: 'ax', 'pointer-events': 'none' }));
+    }));
+    // b: the ROC curve, both views' chance of No as the threshold moves
+    const s0 = R.sorted(0, E), s1 = R.sorted(1, E), n0 = s0.length, n1 = s1.length;
+    const F = frame({ W: 960, H: 400, L: 600, R: 30, T: 30, B: 56, x0: 0, x1: 100, y0: 0, y1: 100 });
+    svg.appendChild(txt('b', { x: 540, y: 16, 'font-size': 15, 'font-weight': 800, fill: INK }));
+    yGrid(svg, F, [0, 20, 40, 60, 80, 100], String);
+    xTicks(svg, F, [0, 20, 40, 60, 80, 100], String);
+    svg.appendChild(txt('Chance of “No” if there is no temperature effect (%)', { x: (F.L + F.W - F.R) / 2, y: F.H - 22, 'text-anchor': 'middle', class: 'axl' }));
+    svg.appendChild(txt('Chance of “No” if the paper is right (%)', { x: F.L - 36, y: (F.T + F.H - F.B) / 2, 'text-anchor': 'middle', class: 'axl', transform: 'rotate(-90 ' + (F.L - 36) + ' ' + ((F.T + F.H - F.B) / 2) + ')' }));
+    svg.appendChild(el('line', { x1: F.x(0), y1: F.y(0), x2: F.x(100), y2: F.y(100), stroke: 'var(--rule)', 'stroke-dasharray': '4 3' }));
+    // the curve at 400 thresholds through the pooled range, and the area under it, P(paper's path < no-effect path)
+    const lo = Math.min(s0[0], s1[0]), hi = Math.max(s0[n0 - 1], s1[n1 - 1]), pts = [[0, 0]];
+    for (let i = 0; i <= 400; i++) {
+      const c = lo + (hi - lo) * i / 400;
+      pts.push([100 * ElNinoModel.countLE(s0, c) / n0, 100 * ElNinoModel.countLE(s1, c) / n1]);
+    }
+    let below = 0, j1 = 0, ties = 0;
+    for (let i = 0; i < n0; i++) {
+      while (j1 < n1 && s1[j1] < s0[i]) j1++;
+      let t = j1; while (t < n1 && s1[t] === s0[i]) { ties++; t++; }
+      below += j1;
+    }
+    const auc = (below + 0.5 * ties) / (n0 * n1);
+    svg.appendChild(el('path', { d: path(pts.map(([a, b]) => [F.x(a), F.y(b)])), fill: 'none', stroke: INK, 'stroke-width': 2 }));
+    const sx = F.x(100 * (1 - y0)), sy = F.y(100 * (1 - y1));
+    svg.appendChild(el('circle', { cx: sx, cy: sy, r: 6, fill: INK, stroke: 'var(--panel)', 'stroke-width': 1.4 }));
+    svg.appendChild(txt('The strike, ' + x.toFixed(1) + '%', { x: sx + 12, y: sy + 14, class: 'lbl', fill: INK }));
+    svg.appendChild(txt('Area under the curve, ' + auc.toFixed(2), { x: F.x(96), y: F.y(8), 'text-anchor': 'end', class: 'lbl', fill: INK }));
+    svg.appendChild(txt('No better than chance', { x: F.x(54), y: F.y(42), class: 'ax' }));
+  }
+
+  // Fig. 9: the sensitivity rows, each view's chance of Yes at the strike and its distribution of average growth
+  function drawSensW(svg) {
+    clear(svg);
+    const P = M.meta.published.sensitivity, rows = sensRows(), RH = 26, top = 62, H = sensHeight();
+    svg.setAttribute('viewBox', '0 0 960 ' + H);
+    const ax0 = 360, ax1 = 560, bx0 = 590, bx1 = 900, gx0 = -2.0, gx1 = 4.4;
+    const xa = p => ax0 + (ax1 - ax0) * p, xb = v => bx0 + (bx1 - bx0) * (v - gx0) / (gx1 - gx0);
+    const yb = H - 62;
+    letterIn(svg, 'a', 16); svg.appendChild(txt('b', { x: bx0 - 18, y: 16, 'font-size': 15, 'font-weight': 800, fill: INK }));
+    [['The paper’s', 'estimate', 0.2, PAPER], ['No temperature', 'effect', 0.87, NULL]].forEach(([a, b, p, c]) => [a, b].forEach((s2, i) =>
+      svg.appendChild(txt(s2, { x: xa(p), y: top - 26 + 13 * i, 'text-anchor': 'middle', class: 'lbl', fill: c, 'font-weight': 700 }))));
+    [0, 0.25, 0.5, 0.75, 1].forEach(p => {
+      svg.appendChild(el('line', { x1: xa(p), x2: xa(p), y1: top - 4, y2: yb, class: 'grid' }));
+      svg.appendChild(txt(String(Math.round(100 * p)), { x: xa(p), y: yb + 16, 'text-anchor': 'middle', class: 'ax' }));
+    });
+    [-2, -1, 0, 1, 2, 3, 4].forEach(v => {
+      svg.appendChild(el('line', { x1: xb(v), x2: xb(v), y1: top - 4, y2: yb, class: 'grid' }));
+      svg.appendChild(txt(minus(String(v)), { x: xb(v), y: yb + 16, 'text-anchor': 'middle', class: 'ax' }));
+    });
+    svg.appendChild(el('line', { x1: xb(P.strike), x2: xb(P.strike), y1: top - 4, y2: yb, stroke: INK, 'stroke-width': 1.1, 'stroke-dasharray': '5 4' }));
+    svg.appendChild(txt('Strike, ' + P.strike.toFixed(1) + '%', { x: xb(P.strike) + 5, y: top - 10, class: 'ax', fill: INK }));
+    ['J at the best', 'threshold'].forEach((s2, i) => svg.appendChild(txt(s2, { x: 958, y: top - 23 + 13 * i, 'text-anchor': 'end', class: 'ax', fill: INK })));
+    svg.appendChild(txt('Chance of “Yes” at ' + P.strike.toFixed(1) + '% a year (%)', { x: (ax0 + ax1) / 2, y: yb + 34, 'text-anchor': 'middle', class: 'axl' }));
+    ['Average growth over the growth period (% a year)', 'Triangles mark each row’s best threshold'].forEach((s2, i) =>
+      svg.appendChild(txt(s2, { x: (bx0 + bx1) / 2, y: yb + 34 + 15 * i, 'text-anchor': 'middle', class: 'axl' })));
+    rows.forEach((r, i) => {
+      const yy = top + (i + 0.5) * RH;
+      if (r.head) { svg.appendChild(txt(r.head, { x: ax0 - 12, y: yy + 4, 'text-anchor': 'end', class: 'axl', 'font-weight': 700 })); return; }
+      if (r.group === 'Published') svg.appendChild(el('rect', { x: 0, y: yy - RH / 2, width: 960, height: RH, fill: 'var(--shade)' }));
+      svg.appendChild(txt(r.label, { x: ax0 - 12, y: yy + 4, 'text-anchor': 'end', class: 'ax', fill: INK }));
+      const p0 = r.p_yes_no_effect_at_strike, p1 = r.p_yes_paper_at_strike;
+      svg.appendChild(el('line', { x1: xa(p1), x2: xa(p0), y1: yy, y2: yy, stroke: 'var(--rule)', 'stroke-width': 2.4 }));
+      [[p1, PAPER], [p0, NULL]].forEach(([p, c]) => svg.appendChild(el('circle', { cx: xa(p), cy: yy, r: 4.4, fill: c, stroke: 'var(--panel)', 'stroke-width': 1.1 })));
+      if (r.hist) {
+        const e = r.hist.h0.map((_, b) => r.hist.first + b * r.hist.width).concat([r.hist.first + r.hist.h0.length * r.hist.width]);
+        const dens = hv => hv.map(v => v / r.hist.width);
+        const HP = (gv, dv) => [xb(Math.max(gx0, Math.min(gx1, gv))), yy + RH * 0.42 - RH * 0.5 * dv];
+        histPair(svg, e, dens(r.hist.h0), dens(r.hist.h1), P.strike, HP, { shade: false, lw: 1 });
+      }
+      const tx = xb(r.threshold_growth_pp), ty = yy + RH * 0.42;
+      svg.appendChild(el('path', { d: 'M' + tx + ',' + (ty - 6) + 'L' + (tx - 4) + ',' + ty + 'L' + (tx + 4) + ',' + ty + 'Z', fill: INK }));
+      svg.appendChild(txt('J ' + r.youden_j.toFixed(2), { x: 958, y: yy + 4, 'text-anchor': 'end', class: 'ax' }));
+      const hit = el('rect', { x: 0, y: yy - RH / 2, width: 960, height: RH, fill: 'transparent', style: r.settings ? 'cursor:pointer' : null });
+      hover(hit, () => tip.rows(r.label, [[sw(NULL) + 'Chance of Yes, no temperature effect', pct1(p0)], [sw(PAPER) + 'Chance of Yes, the paper is right', pct1(p1)],
+        ['Best threshold', f2(r.threshold_growth_pp) + '% a year'], ['Youden’s J', r.youden_j.toFixed(2)]],
+        r.settings ? 'published run; click to draw the page at this row’s settings' : 'published run; the controls do not offer this row'));
+      if (r.settings) hit.addEventListener('click', () => { tip.hide(); applySettings(r.settings); });
+      svg.appendChild(hit);
+    });
+  }
+
+  function mainKeyW() {
+    const k = $('#gdpMainKey');
+    k.innerHTML = '';
+    const item = (c, label, dash) => h('span', { html: (dash ? '<svg width="22" height="8"><line x1="1" y1="4" x2="21" y2="4" stroke="' + c + '" stroke-width="2" stroke-dasharray="5 4"/></svg> '
+      : '<span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + c + ';margin-right:5px;vertical-align:-1px"></span>') + esc(label) });
+    k.appendChild(item(NULL, 'No temperature effect: growth drawn from five-year windows of the World Bank’s record'));
+    k.appendChild(item(PAPER, 'The paper’s estimate applied to every temperature shock since 2015, with the drawn window net of its effect'));
+    k.appendChild(item(INK, 'Growth at exactly the strike', true));
+    k.appendChild(h('span', { text: 'Lines are medians and shading spans the 80% ranges. Beside the ladder, each view’s curve gives its chance of Yes at every strike, placed at the level that strike implies, and the marks give it at the ladder’s own strikes.' }));
+  }
+
+  // the method notes for the history-drawn design, figure by figure
+  function notesW() {
+    const m = M.meta, ck = m.checks, E = S.endYear, n = M.n.toLocaleString(), P = m.published;
+    const ref = 'run of ' + dateOf(m.refreshedUtc), base = baseYear(), e = M.irfByKey[S.irf];
+    const rec = m.background.records.wdi, nWin = rec.growth.length - 5 + 1;
+    const N = {};
+    N.main = {
+      title: 'How the two views, the strike and the ladder are computed',
+      body: [
+        'Rows a and b come from the published run. NOAA’s temperature is shown through ' + m.base + ' (the run’s ' + m.base + ' value, from the months NOAA has published), with the ' + (m.base + 1) + ' forecast and its 90% range and the simulated years’ medians and 80% ranges; below it, each year’s global temperature shock, the year’s temperature less what the paper’s filter predicts from the two and three years before, with the authors’ published shocks. Rows c and d, the readout and the ladder follow the controls.',
+        'With no temperature effect, at the article’s settings each path takes the yearly growth of one window of the World Bank’s record as long as the growth period, drawn with weights that halve for every ' + (P.windows ? P.windows.halfLife : 20) + ' years by which the window’s last year precedes ' + rec.last + ' (' + labelOf('windows', 'Fig. 7') + '’s note gives the alternatives on the controls):',
+        { tex: '\\ln y^{0}_{t} = \\ln y_{' + base + '} + \\sum_{s=' + (base + 1) + '}^{t} g^{(k)}_{s}' },
+        'If the paper is right, the same path also carries the paper’s effect of every temperature shock since 2015 and of the simulated shocks after 2027, and the drawn window is netted of the effect that the path’s draw of the paper’s response gives the shocks behind it, so that the damage is not counted twice:',
+        { tex: '\\ln y^{1}_{t} = \\ln y^{0}_{t} + \\lambda \\left[ \\sum_{\\tau} u_{\\tau} \\left( \\theta_{t-\\tau} - \\theta_{' + base + '-\\tau} \\right) - N_{t} \\right]' },
+        '$u_\\tau$ is the part of year $\\tau$’s shock that the two shocks before it do not predict, $\\theta_h$ the paper’s response after $h$ years, held at its year-10 value after that, drawn for each path from the estimate’s bootstrap, $N_t$ the drawn window’s own cumulative effect by that draw, and $\\lambda$ the share of the paper’s effect, 1 at the article’s settings.',
+        'The contract resolves Yes when average growth beats the strike $X$:',
+        { tex: '\\bar g = \\frac{100}{T-' + base + '} \\ln \\frac{y_{T}}{y_{' + base + '}} > X' },
+        'Each view’s chance of Yes is the share of the ' + n + ' paths for which that holds. The best threshold maximises Youden’s $J(c) = P_{1}(\\bar g \\le c) - P_{0}(\\bar g \\le c)$; it is the median of the candidate thresholds whose J is within 0.0025 of the highest, which keeps Monte Carlo noise out of it. The strike is the best threshold rounded to 0.1.',
+        'Row d starts both views from the same ' + base + ' level, the World Bank’s ' + m.anchor + ' value grown at the background’s mean. Beside it, each view’s curve gives its chance of Yes at every strike, placed at the ' + E + ' level that strike implies; until the contract lists, the proposed strike is hatched. Once the exchange lists the contract, its prices replace the hatching and each bar opens the contract on IBKR.',
+        'This page re-runs the model in your browser on the same paths as the published run. The random draws behind each path (the uniform that picks its window, its draw of the paper’s response, its ' + m.base + '–' + (m.base + 1) + ' temperatures and its simulated shocks after 2027) are read from that run, not drawn again, and only what a control names is changed. At the article’s settings it reproduces the run within 0.002 points of GDP on every path; the repository’s test checks this on 28 designs and on every row of Table 3.',
+      ],
+      code: [['simulate()', 'bk_elnino/analysis.py'], ['the windows', 'bk_elnino/growth_windows.py'], ['the threshold', 'bk_elnino/wager.py'], ['this page’s model', 'site_tab/js/elnino-model.js'], ['the check against the run', 'tests/test_site_model_windows.py']],
+      n: n + ' simulated paths, the ' + ref + '. ' + (listedBook() ? 'The ladder carries the exchange’s listed strikes.' : 'The proposed strike is more than ' + m.ladder.strikes[0].toFixed(1) + '% a year, the article’s contract, and the exchange’s own strikes replace it when it lists.'),
+    };
+    N[1] = {
+      title: 'Global temperature and the 2027 forecast',
+      body: [
+        'NOAA’s global annual mean surface temperature (NOAAGlobalTemp, from Climate at a Glance) against its 1901–2000 average; the contract’s conditions use the same series. Dots mark years whose December–February Oceanic Niño Index was 1.5 °C or more, an El Niño peaking in the winter that opens the year.',
+        m.base + ' is the run’s value, ' + m.temps.T26.mean.toFixed(2) + ' °C, its ' + m.temps.T26.method + '. ' + (m.base + 1) + ': ' + m.temps.T27.method + ', ' + m.temps.T27.mean.toFixed(2) + ' ± ' + m.temps.T27.sd.toFixed(2) + ' °C, the temperature shock predicted from the winter Relative Oceanic Niño Index in ' + (m.base + 1) + ' and the two winters before it, added to what the paper’s filter expects. The bar is its 90% range.',
+        'The conditional contract counts only if NOAA’s ' + (m.base + 1) + ' value is greater than ' + gtx() + ' °C, as ForecastEx’s GT contract for ' + (m.base + 1) + ' at that threshold resolves; under the forecast that has a chance of ' + pct(m.temps.sides.find(s => s.name === 'above').probNow) + '. With a side of the threshold chosen on the controls, a path’s ' + (m.base + 1) + ' value is drawn from the forecast cut to that side.',
+      ],
+      code: [['nowcast and ENSO forecast', 'bk_elnino/temperature.py'], ['the condition', 'bk_elnino/analysis.py']],
+      n: 'NOAA annual values through ' + m.anchor + '; the forecast as of the ' + ref + '.',
+    };
+    N[2] = {
+      title: 'The paper’s estimate and its uncertainty',
+      body: [
+        'The paper estimates, by local projection, how world real GDP per capita moves in the $h$ years after a global temperature shock (its equation 2):',
+        { tex: 'y_{t+h} - y_{t-1} = \\alpha_h + \\theta_h\\, s_t + \\sum_{j=1}^{2} \\beta_{h,j}\\, s_{t-j} + \\gamma_h\\, \\text{controls}_t + \\varepsilon_{t+h}' },
+        'with $y$ the log of world GDP per capita (Penn World Table, 1960–2019) and $s_t$ the shock, the year’s temperature less what the temperatures of two and three years earlier predict (its equation 1, as the authors’ data apply it):',
+        { tex: 's_t = T_t - \\left( a + b_1 T_{t-2} + b_2 T_{t-3} \\right)' },
+        'This page re-estimates the paper’s numbers from the authors’ replication files, and the time-series responses match the authors’ own output to ' + ck.irfReplicationMaxAbsDiff.gdp_b.toExponential(1) + ' points. The paper’s filter is fitted on Berkeley Earth temperatures; the contract measures shocks on NOAA’s series, which the paper reports tracks it closely (here, correlation ' + ck.noaaShockVsAuthors.corr.toFixed(3) + ' with the authors’ shocks over ' + ck.noaaShockVsAuthors.first + '–' + ck.noaaShockVsAuthors.last + '). The filter on NOAA, fitted on the paper’s window, is ' + ck.hamiltonPrimary + '.',
+        'The band is the 5th to 95th percentile of 4,000 draws, the authors’ wild bootstrap for the time series, re-centred on the estimate, and for the country panels normal draws with the paper’s band-implied standard errors and the time series’ correlation across horizons (an approximation). The figure shows ' + e.label + '. ' + e.note,
+      ],
+      code: [['local projections', 'bk_elnino/lp.py'], ['the estimates', 'bk_elnino/irf.py'], ['the country panel', 'bk_elnino/panel.py'], ['the filter', 'bk_elnino/hamilton.py']],
+      n: 'Penn World Table world GDP per capita, 1960–2019; 4,000 bootstrap draws per estimate.',
+    };
+    N[5] = {
+      title: 'Temperatures after 2027',
+      body: [
+        'Under the paper’s estimates every later shock moves GDP too, so the years after the El Niño are simulated rather than ignored. If a path’s ' + (m.base + 1) + ' winter is a strong El Niño (Relative Oceanic Niño Index of 1.5 or more), its later winters replay the winters that followed one of the ' + m.temps.analogYears.length + ' past strong El Niños (' + m.temps.analogYears.join(', ') + '); otherwise they follow an AR(2) fitted to the winter index since 1951.',
+        'A year’s shock is the ENSO regression’s prediction from the winter index in that year and the two before, plus a residual resampled from all years 1953–' + m.anchor + ', volcanic years included. The shocks are then re-measured with the paper’s filter, fitted through 2022, so a lasting warmer level registers as positive shocks, as it does for 2023–27.',
+        'Panel a shows the shocks in the El Niño year and the three after, by the selected estimate’s filter. Panel b shows the paper’s mean effect on GDP per capita from ' + base + ', with and without the simulated years, before the netting and the share control.',
+      ],
+      code: [['simulated shocks', 'bk_elnino/future_temps.py'], ['re-measuring', 'bk_elnino/analysis.py']],
+      n: n + ' simulated paths.',
+    };
+    N[6] = {
+      title: 'The end year that best separates the two views',
+      body: [
+        'For each end year the page finds that year’s own best threshold and plots the chance of No if the paper is right, the chance of Yes if temperature shocks have no effect, and their average. Each end year draws windows as long as its own growth period. The rule picks the end year with the highest Youden’s J, to two decimals, ties to the earlier year; the end year is fixed when the contracts list.',
+        'The rule uses only the paper’s published estimates, the World Bank’s record through ' + m.anchor + ' and temperature forecasts, all known before listing. A longer period lets more of the paper’s predicted damage accumulate, but adds a year of uncertain background growth each year, and after the early 2030s the 2023–24 shocks wear off in the paper’s estimates.',
+      ],
+      code: [['the scan and the rule', 'bk_elnino/analysis.py']],
+      n: n + ' simulated paths per end year, ' + m.endYears[0] + '–' + m.endYears[m.endYears.length - 1] + '.',
+    };
+    N.known27 = {
+      title: 'A contract written once ' + (m.base + 1) + ' is known',
+      body: ['Each point is the best threshold, its Youden’s J and J at the ' + P.plain.strike.toFixed(1) + '% strike for a contract written after NOAA publishes its ' + (m.base + 1) + ' value, with ' + m.base + ' at the run’s value (' + P.t27Grid.T2026.toFixed(2) + ' °C), from the published run. The shading marks ' + (m.base + 1) + ' values above ' + gtx() + ' °C, where the conditional contract counts, and the dotted line the forecast.'],
+      code: [['the grid', 'build_site_data.py']],
+      n: n + ' simulated paths per point, the ' + ref + '.',
+    };
+    N.win = {
+      title: 'The background the no-effect view draws',
+      body: [
+        'The World Bank’s series (WDI NY.GDP.PCAP.PP.KD) gives ' + nWin + ' five-year windows from ' + (rec.first - 1) + '–' + (rec.first + 4) + ' to ' + (rec.last - 5) + '–' + rec.last + '. Each path draws one whole window, with a chance that halves for every ' + (P.windows ? P.windows.halfLife : 20) + ' years by which its last year precedes ' + rec.last + ', and takes its yearly growth in order, so a recession and its recovery stay together. The no-effect view’s mean is the weighted mean of the windows’ growth.',
+        'In the paper’s world the drawn window is netted of the effect that the path’s draw of the paper’s response gives the shocks behind it (orange in panel b, at the central estimate). Single years draw each year on its own with the same weights by year. A smoothed draw shrinks each window toward the weighted mean and adds normal variation through the windows’ weighted covariance, so the spread is kept and growth varies continuously. The joined record runs from Barro and Ursúa’s data to 1960 through the Penn World Table for 1961–1990 to the World Bank from 1991.',
+        'Panels a and b follow the controls, including the record, the half-life and the growth period’s length; panel c always shows the joined record.',
+      ],
+      code: [['the windows and their weights', 'bk_elnino/growth_windows.py'], ['the netting', 'bk_elnino/analysis.py']],
+      n: 'World Bank WDI, 1990–' + rec.last + '; the joined record since ' + m.background.records.joined.first + '.',
+    };
+    N.sep = {
+      title: 'Separation at the strike',
+      body: [
+        'Panel a gives each view’s chance of each outcome at the strike, over all ' + (m.base + 1) + ' outcomes; the contract resolves in line with the true view when it resolves Yes with no temperature effect or No if the paper is right. Panel b traces both views’ chance of No as the threshold moves, the receiver operating characteristic curve; the area under it is the chance that a path drawn with no temperature effect grows faster than one drawn under the paper’s estimate.',
+        'Panel c gives each view’s chance of Yes at ' + P.plain.strike.toFixed(1) + '% a year for the plain contract, for the conditional contract (NOAA’s ' + (m.base + 1) + ' value above ' + gtx() + ' °C) and for the side at or below ' + gtx() + ' °C, which does not list, with J at the strike and each side’s chance under the forecast, from the published run.',
+      ],
+      code: [['the statistics', 'bk_elnino/wager.py'], ['the condition', 'bk_elnino/analysis.py']],
+      n: n + ' simulated paths, the ' + ref + '.',
+    };
+    N.sens = {
+      title: 'The sensitivity rows',
+      body: ['Each row changes one setting of the main design and gives each view’s chance of Yes at ' + P.sensitivity.strike.toFixed(1) + '% a year, its distribution of average growth over the row’s growth period (bins of 0.2 points, one edge on the strike), the row’s own best threshold and its Youden’s J, from the published run. ' + tableLabel('sensitivity', 'Table 3') + ' lists the same numbers. The two ' + (m.base + 1) + ' rows restrict NOAA’s value to one side of ' + gtx() + ' °C, the first of them the conditional contract.',
+             'Each row draws the whole page at its settings when clicked. The page’s model reproduces every row, and the repository’s test checks each one.'],
+      code: [['the rows', 'bk_elnino/analysis.py'], ['the check against the page', 'tests/test_site_model_windows.py']],
+      n: n + ' simulated paths per row, the ' + ref + '.',
+    };
+    return N;
+  }
+
+  // the data and code section for the history-drawn design
+  function renderReproW() {
+    const m = M.meta, repo = m.code.repo;
+    const files = [['Temperature shocks (the paper’s filter)', 'bk_elnino/hamilton.py, bk_elnino/temperature.py'],
+                   ['The paper’s estimates, re-estimated from its replication files', 'bk_elnino/lp.py, bk_elnino/irf.py, bk_elnino/panel.py'],
+                   ['Growth with no temperature effect, drawn from the World Bank’s record', 'bk_elnino/growth_windows.py'],
+                   ['Temperatures after 2027', 'bk_elnino/future_temps.py'],
+                   ['The simulation, the contract statistic and the threshold', 'bk_elnino/analysis.py, bk_elnino/wager.py'],
+                   ['The whole run', 'run_analysis.py, run_windows.py'],
+                   ['This page’s data and text', 'build_site_data.py, build_site_article.py'],
+                   ['This page’s model, and its check against the run', 'site_tab/js/elnino-model.js, tests/test_site_model_windows.py']];
+    const link = f => f.split(', ').map(x => '<a href="' + repo + '/blob/main/' + x + '"><code>' + esc(x) + '</code></a>').join(', ');
+    const srcRows = m.sources.map(s => '<tr><td>' + esc(s.what) + '</td><td><a href="' + esc(s.url) + '">source</a></td><td>' + esc(dateOf(s.retrieved)) + '</td><td>' + esc(s.terms) + '</td></tr>').join('')
+      + '<tr><td>Bilal and Känzig (2026) replication package: Penn World Table and Barro–Ursúa world GDP, the authors’ shocks and Stata output</td><td><a href="' + esc(m.code.replication) + '">source</a></td><td></td><td>the authors’</td></tr>'
+      + '<tr><td>The authors’ temperature shock series</td><td><a href="' + esc(m.code.shocks) + '">source</a></td><td></td><td>the authors’</td></tr>';
+    const mb = (M.n * m.paths.fields.reduce((a, f) => a + f.count, 0) * 2 / 1e6).toFixed(1);
+    $('#gdpRepro').innerHTML =
+      '<p>Everything on this page comes from code anyone can run. The repository is <a href="' + esc(repo) + '">' + esc(repo.replace('https://', '')) + '</a>; the paper is <a href="' + esc(m.code.paper) + '">Bilal and Känzig (2026), <i>Quarterly Journal of Economics</i></a>.</p>'
+      + '<pre>git clone ' + esc(repo) + '\ncd ' + esc(repo.split('/').pop()) + '\npython -I run_analysis.py --refresh     # download the data and re-estimate (a few minutes)\npython -I run_windows.py               # the article’s design: simulate, scan the end years, the sensitivity rows\npython -I build_site_data.py --windows # the files this page loads\npython -I -m pytest tests -q            # includes the check of this page’s model against the run</pre>'
+      + '<div class="gdp-tblwrap"><table class="gdp-tbl gdp-files"><thead><tr><th>What</th><th>Where</th></tr></thead><tbody>' + files.map(([a, b]) => '<tr><td>' + esc(a) + '</td><td>' + link(b) + '</td></tr>').join('') + '</tbody></table></div>'
+      + '<p>This page loads <a href="' + BASE + 'model.json"><code>model.json</code></a> (every fixed number the model uses, the records the windows come from and the published run’s figures), <a href="' + BASE + esc(m.paths.file) + '"><code>' + esc(m.paths.file) + '</code></a> (the ' + M.n.toLocaleString() + ' paths’ random inputs, ' + mb + ' MB), the uniforms that pick each path’s window and one file of bootstrap draws per estimate, written by <code>build_site_data.py</code> from the run of ' + esc(dateOf(m.refreshedUtc)) + '. Settings that draw single years or smooth the draw load their own files when chosen.</p>'
+      + '<div class="gdp-tblwrap"><table class="gdp-tbl"><thead><tr><th>Data</th><th>Link</th><th>Retrieved</th><th>Terms</th></tr></thead><tbody>' + srcRows + '</tbody></table></div>';
   }
 
   // ---------------------------------------------------------------- figure registry
@@ -1108,7 +1714,7 @@ window.WXGdp = (() => {
     response: [[drawIrf, 400, true]],
     shocksResponse: [[drawShocks, 330, false], [drawIrf, 400, true]],
     distributions: [[drawDist, 400, true], [drawContracts, 250, false]],
-    sensitivity: [[drawSens, 0, false]],
+    sensitivity: [[svg => (isW() ? drawSensW : drawSens)(svg), 0, false]],
     timeline: [[drawTimeline, 300, true]],
     temperature: [[drawTemp, 420, true]],
     growth: [[drawGrowth, 420, true]],
@@ -1116,12 +1722,14 @@ window.WXGdp = (() => {
     afterElNino: [[drawAfter, 400, true]],
     endYear: [[drawEndYear, 400, true]],
     known2027: [[drawKnown27, 500, false]],
+    windows: [[drawWindowsFig, WIN_H, true]],
+    separation: [[drawSeparation, 400, true, 'ab'], [drawContracts, 250, false, 'c']],
   };
   const LKEY = { fig1: 'main', fig2: 'shocksResponse', fig3: 'distributions', fig4: 'sensitivity', ed2: 'timeline', ed3: 'temperature',
                  ed4: 'growth', ed5: 'trendStarts', ed6: 'afterElNino', ed7: 'endYear', ed8: 'known2027' };
   // and the method note each one opens
   const LNOTE = { main: 'main', response: 2, shocksResponse: 2, distributions: 'fig3', sensitivity: 'sens', timeline: 8, temperature: 1,
-                  growth: 3, trendStarts: 'starts', afterElNino: 5, endYear: 6, known2027: 'known27' };
+                  growth: 3, trendStarts: 'starts', afterElNino: 5, endYear: 6, known2027: 'known27', windows: 'win', separation: 'sep' };
   function drawOf(id) {
     const f = A.figures[id];
     return f ? ('draw' in f ? f.draw : LKEY[id]) : undefined;
@@ -1133,26 +1741,28 @@ window.WXGdp = (() => {
   const shockStrip = () => A.schema === 2 && !figWith('shocksResponse');
 
   function figState(f) {
-    const live = f.panels.map(p => p.live), letters = (want) => f.panels.map((p, i) => (p.live === want ? 'ab'[i] : null)).filter(Boolean).join(' and ');
+    const live = f.panels.map(p => p.live);
+    const lettersOf = want => f.panels.filter(p => p.live === want).map(p => p.letters || '').join('').split('');
+    const say = ls => (ls.length > 1 ? 'Panels ' + ls.slice(0, -1).join(', ') + ' and ' + ls[ls.length - 1] + ' are' : 'Panel ' + ls[0] + ' is');
     const mine = !atArticle(S) && live.some(Boolean);
     f.state.className = 'gdp-figstate' + (mine ? ' mine' : '');
     f.state.innerHTML = '';
     let s;
     if (!live.some(Boolean)) s = 'Drawn from the published run, at the article’s settings.';
     else if (live.every(Boolean)) s = atArticle(S) ? 'Drawn live at the article’s settings.' : 'Drawn at your settings (' + changed(S).length + ' changed).';
-    else s = 'Panel ' + letters(false) + ' is drawn from the published run. Panel ' + letters(true) + (atArticle(S) ? ' is drawn live at the article’s settings.' : ' is drawn at your settings (' + changed(S).length + ' changed).');
+    else s = say(lettersOf(false)) + ' drawn from the published run. ' + say(lettersOf(true)) + (atArticle(S) ? ' drawn live at the article’s settings.' : ' drawn at your settings (' + changed(S).length + ' changed).');
     f.state.appendChild(document.createTextNode(s));
     if (mine) f.state.appendChild(h('button', { type: 'button', text: 'Reset', onclick: reset }));
   }
 
   function drawAll() {
     drawReadout();
-    drawMain($('#gdpMain'));
+    (isW() ? drawMainW : drawMain)($('#gdpMain'));
     const lv = $('#gdpLevels');
-    if (lv) { try { drawLevels(lv); } catch (err) { console.error('figure 1a', err); } }
-    const N = notes();
+    if (lv) { try { (isW() ? drawRowsW : drawLevels)(lv); } catch (err) { console.error('figure 1a', err); } }
+    const N = isW() ? notesW() : notes();
     const main = N.main;
-    methodNote($('#gdpMainMethod'), Object.assign({}, main, { body: main.body.concat([{ table: main.table }]) }));
+    methodNote($('#gdpMainMethod'), main.table ? Object.assign({}, main, { body: main.body.concat([{ table: main.table }]) }) : main);
     figs.forEach(f => {
       f.panels.forEach(p => { try { p.draw(p.svg); } catch (err) { console.error('figure ' + f.key, err); } });
       figState(f);
@@ -1170,24 +1780,38 @@ window.WXGdp = (() => {
     control('The paper’s estimate', { key: 'share', type: 'range', label: 'Share of the paper’s effect that is real', min: 0, max: 1.5, step: 0.05, fmt: pct });
     control('The paper’s estimate', { key: 'uncertainty', type: 'select', label: 'The paper’s statistical uncertainty',
       options: [['boot', 'As estimated (bootstrap)'], ['wide', 'Widened by half'], ['nw', 'Newey–West widths (time series only)'], ['point', 'None: the central estimate only']] });
-    control('Background growth', { key: 'baseline', type: 'select', label: 'Growth with no temperature effect',
+    if (isW()) {
+      const recs = m.background.records;
+      control('Background growth', { key: 'record', type: 'select', label: 'The record the windows come from', options: [['wdi', 'World Bank, ' + (recs.wdi.first - 1) + '–' + recs.wdi.last],
+        ['joined', 'Joined record since ' + recs.joined.first + ' (Barro–Ursúa, Penn World Table, World Bank)']] });
+      control('Background growth', { key: 'halfLife', type: 'select', label: 'A window’s weight halves every', options: [['10', '10 years'], ['20', '20 years'], ['30', '30 years'], ['inf', 'Never: equal weights']] });
+      control('Background growth', { key: 'draw', type: 'select', label: 'What each path draws', options: [['window', 'A whole window as long as the growth period'], ['years', 'Single years, each on its own']] });
+      control('Background growth', { key: 'smooth', type: 'range', label: 'Smoothing of the draw', min: 0, max: 1, step: 0.1, fmt: v => v.toFixed(1) });
+      control('Background growth', { key: 'netting', type: 'check', label: 'Net the drawn window of the paper’s effect in the paper’s view' });
+    }
+    if (!isW()) control('Background growth', { key: 'baseline', type: 'select', label: 'Growth with no temperature effect',
       options: [['imf', 'IMF October 2026 projection'], ['frozen', m.trend ? 'Average growth to ' + m.trend.windowEnd + ', extended' : '2000–2019 average growth, extended']] });
-    if (m.trend) {
+    if (!isW() && m.trend) {
       const st = Object.keys(m.trend.starts).map(Number);
       control('Background growth', { key: 'trendStart', type: 'range', label: 'First year of the average', min: st[0], max: st[st.length - 1], step: 1, fmt: String, show: s => s.baseline === 'frozen' });
     }
-    control('Background growth', { key: 'missShare', type: 'range', label: 'Share of the IMF’s average past miss kept', min: 0, max: 1.5, step: 0.05, fmt: pct, off: s => s.baseline === 'frozen' });
-    control('Background growth', { key: 'spread', type: 'range', label: 'Spread of background growth', min: 0.5, max: 1.5, step: 0.05, fmt: pct });
-    control('Background growth', { key: 'netting', type: 'check', label: 'Net the paper’s part out of the IMF’s past misses', off: s => s.baseline === 'frozen' });
+    if (!isW()) {
+      control('Background growth', { key: 'missShare', type: 'range', label: 'Share of the IMF’s average past miss kept', min: 0, max: 1.5, step: 0.05, fmt: pct, off: s => s.baseline === 'frozen' });
+      control('Background growth', { key: 'spread', type: 'range', label: 'Spread of background growth', min: 0.5, max: 1.5, step: 0.05, fmt: pct });
+      control('Background growth', { key: 'netting', type: 'check', label: 'Net the paper’s part out of the IMF’s past misses', off: s => s.baseline === 'frozen' });
+    }
     control('Temperatures', { key: 't27', type: 'select', label: 'NOAA’s 2027 value', options: [
       ['forecast', 'Today’s forecast, ' + m.temps.T27.mean.toFixed(2) + ' ± ' + m.temps.T27.sd.toFixed(2) + ' °C (the plain contract)'],
       ['bin:above', 'Above ' + gtx() + ' °C (the conditional contract)'],
       ['bin:at_or_below', gtx() + ' °C or lower (not listed)'], ['value', 'A value I set']] });
     control('Temperatures', { key: 't27Value', type: 'range', label: 'NOAA’s 2027 value', min: 1.3, max: 1.75, step: 0.01, fmt: v => v.toFixed(2) + ' °C', show: s => s.t27 === 'value', mark: m.temps.T27.mean });
-    control('Temperatures', { key: 't26', type: 'select', label: 'NOAA’s 2026 value', options: [['forecast', 'Today’s estimate, ' + m.temps.T26.mean.toFixed(2) + ' ± ' + m.temps.T26.sd.toFixed(2) + ' °C'], ['value', 'A value I set']] });
-    control('Temperatures', { key: 't26Value', type: 'range', label: 'NOAA’s 2026 value', min: 1.1, max: 1.35, step: 0.01, fmt: v => v.toFixed(2) + ' °C', show: s => s.t26 === 'value', mark: m.temps.T26.mean });
+    if (!isW()) {
+      control('Temperatures', { key: 't26', type: 'select', label: 'NOAA’s 2026 value', options: [['forecast', 'Today’s estimate, ' + m.temps.T26.mean.toFixed(2) + ' ± ' + m.temps.T26.sd.toFixed(2) + ' °C'], ['value', 'A value I set']] });
+      control('Temperatures', { key: 't26Value', type: 'range', label: 'NOAA’s 2026 value', min: 1.1, max: 1.35, step: 0.01, fmt: v => v.toFixed(2) + ' °C', show: s => s.t26 === 'value', mark: m.temps.T26.mean });
+    }
     control('Temperatures', { key: 'future', type: 'select', label: 'Years after 2027', options: [['simulate', 'Simulated from past strong El Niños'], ['none', 'No further shocks']] });
     control('Temperatures', { key: 'scope', type: 'select', label: 'Shocks counted', options: [['full', 'Every shock since 2015'], ['recent', '2023–27 only'], ['incremental', '2026–27 only']] });
+    if (isW()) control('The contract', { key: 'from', type: 'select', label: 'First year of the growth period', options: m.fromYears.map(y => [String(y), y === m.base ? y + ', the contract’s' : String(y)]) });
     control('The contract', { key: 'endYear', type: 'range', label: 'Last year of the growth period', min: m.endYears[0], max: m.endYears[m.endYears.length - 1], step: 1, fmt: String });
     control('The contract', { key: 'strike', type: 'range', label: 'Strike: average growth of more than', min: 0, max: 2.5, step: 0.1, fmt: v => v.toFixed(1) + '% a year' });
 
@@ -1226,7 +1850,7 @@ window.WXGdp = (() => {
     const bar = $('#gdpPanelBar');
     bar.innerHTML = '';
     bar.appendChild(h('button', { type: 'button', text: 'Reset to the article’s settings', onclick: reset }));
-    bar.appendChild(h('button', { type: 'button', text: 'Use the best cutoff', title: 'set the strike to the cutoff that best separates the views at these settings, to 0.1', onclick: () => { set('strike', Math.round(R.youden(S.endYear).growth * 10) / 10, 0); } }));
+    bar.appendChild(h('button', { type: 'button', text: isW() ? 'Use the best threshold' : 'Use the best cutoff', title: 'set the strike to the ' + (isW() ? 'best threshold' : 'cutoff that best separates the views') + ' at these settings, to 0.1', onclick: () => { set('strike', Math.round(R.youden(S.endYear).growth * 10) / 10, 0); } }));
     bar.appendChild(h('button', { type: 'button', text: 'Copy a link to these settings', onclick: () => { try { navigator.clipboard.writeText(location.href); status('Link copied.'); } catch (e) { status('Copy the address bar to share these settings.'); } } }));
     bar.appendChild(h('span', { id: 'gdpRunStatus' }));
   }
@@ -1384,11 +2008,13 @@ window.WXGdp = (() => {
     const fig = h('figure', { class: 'gdp-fig', id });
     if (spec) {
       const card = h('div', { class: 'card' });
-      const panels = spec.map(([draw, H, live], i) => {
-        if (spec.length > 1) card.appendChild(h('div', { class: 'gdp-pl', text: 'ab'[i] }));
-        const svg = el('svg', { viewBox: '0 0 960 ' + (H || sensHeight()), role: 'img', 'aria-label': f.label + (spec.length > 1 ? 'ab'[i] : '') });
+      // a panel's letters: one per drawing by default, or several drawn inside one drawing
+      const panels = spec.map(([draw, H, live, letters], i) => {
+        const ls = letters || (spec.length > 1 ? 'ab'[i] : '');
+        if (spec.length > 1 && ls.length === 1) card.appendChild(h('div', { class: 'gdp-pl', text: ls }));
+        const svg = el('svg', { viewBox: '0 0 960 ' + (H || sensHeight()), role: 'img', 'aria-label': f.label + ls });
         card.appendChild(svg);
-        return { svg, draw, live };
+        return { svg, draw, live, letters: ls };
       });
       fig.appendChild(card);
       fig.appendChild(runs2(h('figcaption'), f.legend, id));
@@ -1450,10 +2076,14 @@ window.WXGdp = (() => {
     // Fig. 1 is the contract's figure: its levels panel above the ladder, and its legend under them
     const card = figWith('main') || 'fig1';
     const mainCard = $('#gdpMain').parentNode;
-    const levels = el('svg', { id: 'gdpLevels', viewBox: '0 0 960 ' + LEVELS_H(), role: 'img', 'aria-label': 'Fig. 1a' });
-    const f1wrap = h('div', { id: card }, [h('div', { class: 'gdp-pl', text: 'a' }), h('div', { class: 'card' }, [levels]),
-      h('div', { class: 'gdp-figstate', text: 'Panel a is drawn from the published run, at the article’s settings. Panel b, the readout and the ladder follow the controls.' }),
-      h('div', { class: 'gdp-pl', text: 'b' })]);
+    const levels = el('svg', { id: 'gdpLevels', viewBox: '0 0 960 ' + (isW() ? ROWS_H : LEVELS_H()), role: 'img', 'aria-label': isW() ? (A.figures[card] ? A.figures[card].label : 'Fig. 2') + 'a–c' : 'Fig. 1a' });
+    const f1wrap = isW()
+      ? h('div', { id: card }, [h('div', { class: 'card' }, [levels]),
+          h('div', { class: 'gdp-figstate', text: 'Rows a and b are drawn from the published run, at the article’s settings. Rows c and d, the readout and the ladder follow the controls.' }),
+          h('div', { class: 'gdp-pl', text: 'd' })])
+      : h('div', { id: card }, [h('div', { class: 'gdp-pl', text: 'a' }), h('div', { class: 'card' }, [levels]),
+          h('div', { class: 'gdp-figstate', text: 'Panel a is drawn from the published run, at the article’s settings. Panel b, the readout and the ladder follow the controls.' }),
+          h('div', { class: 'gdp-pl', text: 'b' })]);
     mainCard.before(f1wrap);
     if (A.figures[card]) $('#gdpMainMethod').before(runs2(h('p', { class: 'cap gdp-cap1' }), A.figures[card].legend, card));
     // the main text, each main figure after the paragraph that first cites it. The Letter's main text follows the
@@ -1570,9 +2200,9 @@ window.WXGdp = (() => {
         + ' contract, Yes green and No red. The two marks on each bar are the views’ chances of Yes from the model on this page, not prices.'
       : 'Not listed yet. The contract is proposed to list ' + M.meta.ladder.lists + ', after NOAA publishes its 2026 annual value. Until then the ladder shows the proposed ' + (M.meta.ladder.strikes.length > 1 ? 'strikes' : 'strike') + ', hatched, with each view’s chance of Yes; once it lists, the bars carry the exchange’s prices and each opens the contract on IBKR.';
     if (A.schema === 2) renderLetter(); else renderArticle();
-    renderRepro();
+    (isW() ? renderReproW : renderRepro)();
     buildControls();
-    mainKey();
+    (isW() ? mainKeyW : mainKey)();
     syncControls();
     await M.ensure(S);
     const t0 = performance.now();
