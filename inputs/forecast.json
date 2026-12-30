@@ -1,0 +1,6 @@
+{
+  "status": "Placeholder values until NOAA releases its 2026 annual anomaly and Berkeley Earth its 2027 forecast",
+  "noaa_2026": 1.25,
+  "noaa_scale_2027_mean": 1.4873391482616214,
+  "noaa_scale_2027_sd": 0.09305745024629293
+}

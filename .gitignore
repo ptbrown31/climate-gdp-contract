@@ -1,0 +1,5 @@
+__pycache__/
+proof/
+results/
+.venv/
+.DS_Store

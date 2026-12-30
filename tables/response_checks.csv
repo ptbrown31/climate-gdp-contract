@@ -1,0 +1,15 @@
+check,quantity,value
+Definition of a shock,"largest error of a prediction from lags two and three, °C",5.273559366969494e-16
+Response of GDP to a shock,"largest difference from their file, percent",5.711950539222244e-07
+Response of temperature to a shock,"largest difference from their file, °C",1.1887465400928221e-08
+Response to a transitory shock,"largest difference from their Figure B.5, percent",5.474805612415423e-06
+Response to a transitory shock,"largest difference from the ranges in their Figure B.5, percent",0.31113633663611395
+Response of GDP to a shock,"largest difference from their 95% range with resampled shocks, percent",0.9384450757705736
+Their shock written as yearly changes,"largest difference from their response, percent",3.552713678800501e-15
+Temperatures rebuilt from the shocks that they define,"largest difference in the effect on growth, points",3.164135620181696e-15
+Temperatures rebuilt from the shocks that they define,"shock in 2024, °C",0.35710731905450005
+Temperatures rebuilt from the shocks that they define,"change from 2023 to 2024, °C",0.09000000000000008
+Artificial economy,"largest effect, percent",-9.939817232314839
+Artificial economy,correlation with their response,0.9162085431471988
+Artificial economy,"largest difference from their response, standard errors",0.7534976968084268
+Two consecutive transitory shocks,"largest effect, percent",-11.591869170171766
